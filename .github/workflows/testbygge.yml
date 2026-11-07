@@ -24,7 +24,11 @@ jobs:
           mkdir -p $D
           cp -R "$ART/VST3/LACKAGET.vst3" "$ART/AU/LACKAGET.component" $D/
           for b in $D/LACKAGET.vst3 $D/LACKAGET.component; do codesign --force --deep --sign - "$b"; done
+          cp scripts/installera.command $D/ && chmod +x $D/installera.command
           lipo -archs "$D/LACKAGET.vst3/Contents/MacOS/LACKAGET"
+          echo "Lägsta macOS-version i binären:"
+          vtool -arch x86_64 -show-build "$D/LACKAGET.vst3/Contents/MacOS/LACKAGET" | grep -E "minos|version" || otool -l "$D/LACKAGET.vst3/Contents/MacOS/LACKAGET" | grep -A3 LC_BUILD_VERSION
+          codesign --verify --deep --verbose=2 "$D/LACKAGET.vst3"
           cd dist && ditto -c -k --keepParent LACKAGET-TEST LACKAGET-TEST-macOS.zip && ls -la
 
       - uses: actions/upload-artifact@v4
