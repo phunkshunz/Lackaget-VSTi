@@ -328,7 +328,7 @@ public:
                     gNow[(size_t) c] = std::tan (kPi * fc / (float) sr);
                     openNow[(size_t) c] = clampf ((fc - 13000.f) / 7000.f, 0.f, 1.f);   // near the top: fade the filter out
                 }
-                if (gPrev[0] == 0.f) gPrev = gNow;
+                if (gPrev[0] <= 0.f) gPrev = gNow;
 
                 // OLJERETUR drag: offbeat 16ths land late. Only moves freely in the gaps.
                 const double sixteenth = beat * 4.0;

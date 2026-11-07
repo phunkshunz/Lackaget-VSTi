@@ -13,7 +13,7 @@ Allt styrs av en medvetet felinställd regulator med dödtid. Börvärdet hoppar
 - **NÖDSTOPP / ÅTERSTART**: kompressorn varvar ner, skär ihop och startar igen (går att trigga med MIDI).
 - Tyst in = tyst ut. Allt brus i maskinen rör bara modulationen, aldrig ljudet.
 
-Status: steg 1 av 4 (ljudmotorn, testad). Repot hette tidigare Motstand-VSTi och Faslaset-VSTi; den gamla koden finns i git-historiken.
+Status: steg 2 av 4 (pluginet: VST3, AU, LV2, Standalone, med tillfällig panel). En hållen MIDI-not = NÖDSTOPP. Repot hette tidigare Motstand-VSTi och Faslaset-VSTi; den gamla koden finns i git-historiken.
 
 ## Testa motorn
 

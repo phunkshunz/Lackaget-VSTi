@@ -1,0 +1,34 @@
+name: Testbygge för Mac (Bitwig)
+
+# Startas för hand. Ger ett TESTBYGGE av LÄCKAGET för Mac (VST3 + AU), utan licenslås och utan panel.
+# Bara för att testa i Bitwig. Ligger kvar i 1 dag. De riktiga zipparna kommer i steg 4.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Bygg
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          cmake --build build --config Release --target Lackaget_VST3 Lackaget_AU -j 3
+
+      - name: Paketera
+        run: |
+          ART=build/Lackaget_artefacts/Release
+          D=dist/LACKAGET-TEST
+          mkdir -p $D
+          cp -R "$ART/VST3/LACKAGET.vst3" "$ART/AU/LACKAGET.component" $D/
+          for b in $D/LACKAGET.vst3 $D/LACKAGET.component; do codesign --force --deep --sign - "$b"; done
+          lipo -archs "$D/LACKAGET.vst3/Contents/MacOS/LACKAGET"
+          cd dist && ditto -c -k --keepParent LACKAGET-TEST LACKAGET-TEST-macOS.zip && ls -la
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LACKAGET-TEST-macOS
+          path: dist/LACKAGET-TEST-macOS.zip
+          retention-days: 1
