@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LÄCKAGET manual</title>
+<style>
+  :root { --bg:#121314; --panel:#1a1c1e; --line:#2c2f32; --text:#d9d6cf; --muted:#8b8e91; --sodium:#ff8a1f; --cold:#4fd1e0; --red:#e5483b; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.6 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width:860px; margin:0 auto; padding:24px 16px 64px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  h1 { color:var(--sodium); font-size:44px; margin:0; letter-spacing:1px; }
+  .sub { color:var(--muted); font-size:13px; text-transform:uppercase; letter-spacing:1px; }
+  .lang button { background:var(--panel); color:var(--text); border:1px solid var(--line); padding:6px 12px; border-radius:4px; font-weight:700; cursor:pointer; }
+  .lang button.on { background:var(--sodium); color:#121314; border-color:var(--sodium); }
+  h2 { color:var(--sodium); font-size:20px; margin:36px 0 8px; border-bottom:1px solid var(--line); padding-bottom:6px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:14px 16px; margin:12px 0; }
+  .card b { color:var(--sodium); }
+  img { max-width:100%; height:auto; border-radius:6px; border:1px solid var(--line); margin-top:16px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; }
+  td { border-top:1px solid var(--line); padding:7px 6px; vertical-align:top; }
+  td:first-child { color:var(--sodium); font-weight:700; width:34%; overflow-wrap:anywhere; }
+  td, p { overflow-wrap:anywhere; }
+  .en { display:none; }
+  body.en-on .en { display:revert; }
+  body.en-on .sv { display:none; }
+  .tip { border-left:3px solid var(--cold); }
+  .warn { border-left:3px solid var(--red); }
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>LÄCKAGET</h1><div class="sub">MASKINHALLEN · Phunkshunz AUDIO</div></div>
+  <div class="lang"><button id="bsv" class="on" onclick="lang(false)">SV</button> <button id="ben" onclick="lang(true)">EN</button></div>
+</header>
+
+<p class="sv">En effekt byggd som en kylanläggning som håller på att gå sönder. Ljudet går genom en kylkrets som styrs av en regulator som aldrig riktigt hittar rätt, men den pendlar alltid i takt med musiken. Okontrollerat, men under kontroll.</p>
+<p class="en">An effect built like a refrigeration plant on the edge of failure. Your sound runs through a refrigeration circuit driven by a controller that never quite finds its setpoint, but it always hunts in time with the music. Out of control, but under control.</p>
+
+<img src="LACKAGET-panel.png" alt="LÄCKAGET">
+
+<h2 class="sv">Installera</h2><h2 class="en">Install</h2>
+<div class="card">
+<table>
+<tr><td>Mac</td><td class="sv">Öppna Terminal, skriv <code>bash </code> (med mellanslag), dra in filen <b>installera.command</b> och tryck Enter. Den tar också bort macOS spärr för nedladdade plugins. Starta om din DAW eller sök efter nya plugins (Bitwig: Settings → Locations → Plug-ins → Rescan).</td>
+<td class="en">Open Terminal, type <code>bash </code> (with a space), drag in <b>installera.command</b> and press Enter. It also removes the macOS block on downloaded plugins. Restart your DAW or rescan plugins (Bitwig: Settings → Locations → Plug-ins → Rescan).</td></tr>
+<tr><td>Windows</td><td class="sv">Packa upp zip-filen (högerklicka, Extrahera alla) och dubbelklicka på <b>installera.bat</b>.</td><td class="en">Unzip (right-click, Extract All) and double-click <b>installera.bat</b>.</td></tr>
+<tr><td>Linux</td><td class="sv">Kör <code>./installera-linux.sh</code>. VST3 hamnar i ~/.vst3 och LV2 i ~/.lv2.</td><td class="en">Run <code>./installera-linux.sh</code>. VST3 goes to ~/.vst3 and LV2 to ~/.lv2.</td></tr>
+<tr><td><span class="sv">Licensnyckel</span><span class="en">License key</span></td>
+<td class="sv">Klistra in nyckeln från köpet i rutan som visas första gången. En bundle-nyckel låser upp alla MASKINHALLEN-maskiner. Utan nyckel går ljudet rakt igenom utan effekt.</td>
+<td class="en">Paste the key from your purchase into the box shown the first time. A bundle key unlocks every MASKINHALLEN machine. Without a key the sound passes straight through without the effect.</td></tr>
+</table>
+</div>
+
+<h2 class="sv">Snabbstart</h2><h2 class="en">Quick start</h2>
+<div class="card tip">
+<p class="sv">Lägg LÄCKAGET på en trumloop eller en hel mix. Bläddra bland lägena med <b>&lt;</b> och <b>&gt;</b>, eller tryck <b>ALLT</b> för en ny anläggning. Vrid sedan <b>BEHÖRIGHET</b>: åt vänster blir det stabilt och rent, åt höger tar lärlingen över.</p>
+<p class="en">Put LÄCKAGET on a drum loop or a whole mix. Browse presets with <b>&lt;</b> and <b>&gt;</b>, or press <b>ALL</b> for a new plant. Then turn <b>CERTIFICATION</b>: to the left it is stable and clean, to the right the apprentice takes over.</p>
+</div>
+
+<h2 class="sv">Regulatorn</h2><h2 class="en">The controller</h2>
+<div class="card"><table>
+<tr><td><span class="sv">KÖLDMEDIUM</span><span class="en">REFRIGERANT</span></td><td class="sv">20 medier med egen karaktär: R744 (CO₂) är snabb och nervös, R717 (ammoniak) brutal, R718 (vatten) seg och djup, R407C driver hela tiden (glid), propan och etan får plötsliga tryckspikar.</td><td class="en">20 refrigerants with their own character: R744 (CO₂) is fast and nervous, R717 (ammonia) brutal, R718 (water) slow and deep, R407C keeps drifting (glide), propane and ethane get sudden pressure spikes.</td></tr>
+<tr><td><span class="sv">BÖRVÄRDE</span><span class="en">SETPOINT</span></td><td class="sv">Hur ofta börvärdet hoppar: 1/2 till 1/32, trioler och punkterat. Pendlingen landar alltid i takten.</td><td class="en">How often the setpoint jumps: 1/2 to 1/32, triplets and dotted. The hunting always lands in time.</td></tr>
+<tr><td><span class="sv">BEHÖRIGHET</span><span class="en">CERTIFICATION</span></td><td class="sv">Den stora ratten. Från kat 1-tekniker (stabilt) till lärling, fredag 15:30 (allt går sönder).</td><td class="en">The big knob. From certified tech (stable) to apprentice, Friday 3:30 PM (everything breaks).</td></tr>
+<tr><td>HUNTING</td><td class="sv">Hur mycket regulatorn överkompenserar och pendlar.</td><td class="en">How much the controller overshoots and hunts.</td></tr>
+<tr><td><span class="sv">VÄRMELAST</span><span class="en">HEAT LOAD</span></td><td class="sv">Låten själv stör. Mycket ljud in: anläggningen tappar greppet. I breaket lugnar den sig.</td><td class="en">The track itself disturbs it. Lots of sound in: the plant loses its grip. In the break it calms down.</td></tr>
+</table></div>
+
+<h2 class="sv">Kylkretsen</h2><h2 class="en">The circuit</h2>
+<div class="card"><table>
+<tr><td><span class="sv">KOMPRESSOR</span><span class="en">COMPRESSOR</span></td><td class="sv">Mättnad och värme. Nivån hålls automatiskt.</td><td class="en">Saturation and heat. The level is kept automatically.</td></tr>
+<tr><td>PRESSOSTAT</td><td class="sv">Taket. En limiter med förhandskoll som aldrig klipper hårt.</td><td class="en">The ceiling. A look-ahead limiter that never clips hard.</td></tr>
+<tr><td><span class="sv">VENTIL</span><span class="en">VALVE</span></td><td class="sv">Svaj i tonhöjd med trycket.</td><td class="en">Pitch wobble with the pressure.</td></tr>
+<tr><td><span class="sv">OLJERETUR</span><span class="en">OIL RETURN</span></td><td class="sv">Offbeat-16-delarna kommer upp till 28 ms sent. Ett slappt sväng direkt på ljudet.</td><td class="en">Offbeat 16ths land up to 28 ms late. A lazy swing right on the audio.</td></tr>
+<tr><td><span class="sv">FÖRÅNGARE, TON, RESONANS</span><span class="en">EVAPORATOR, TONE, RESONANCE</span></td><td class="sv">Filtret som följer ventilen, så ljudet andas i takt. Hög resonans sänks automatiskt.</td><td class="en">The filter follows the valve, so the sound breathes in time. High resonance is turned down automatically.</td></tr>
+<tr><td><span class="sv">SIKTGLAS</span><span class="en">SIGHT GLASS</span></td><td class="sv">Bubblor av flashgas: korta gurgel som mörknar och stryper ljudet.</td><td class="en">Flash-gas bubbles: short gurgles that darken and choke the sound.</td></tr>
+<tr><td><span class="sv">SPRIDNING</span><span class="en">SPREAD</span></td><td class="sv">Vänster och höger pendlar olika: bredare stereo.</td><td class="en">Left and right hunt differently: wider stereo.</td></tr>
+</table></div>
+
+<h2 class="sv">Nödstopp</h2><h2 class="en">Emergency stop</h2>
+<div class="card warn">
+<p class="sv">Tryck på den röda knappen, eller håll en MIDI-not på spåret. Kompressorn varvar ner, tonen dyker och skär ihop i en metallisk kollaps. Släpp, så varvar den upp igen och kopplar tillbaka exakt i takt. <b>STOPPTID</b> och <b>STARTTID</b> styr hur länge det tar.</p>
+<p class="en">Press the red button, or hold a MIDI note on the track. The compressor winds down, the pitch dives and seizes in a metallic collapse. Release and it spins back up and locks back exactly in time. <b>STOP TIME</b> and <b>START TIME</b> set how long it takes.</p>
+</div>
+
+<h2 class="sv">Larmen</h2><h2 class="en">Alarms</h2>
+<div class="card"><table>
+<tr><td>A1 / A2</td><td class="sv">Högtryck och lågtryck: trycket har lämnat sitt band.</td><td class="en">High and low pressure: the pressure has left its band.</td></tr>
+<tr><td>A3</td><td class="sv">Pressostaten tar i hårt.</td><td class="en">The pressostat is working hard.</td></tr>
+<tr><td>A12</td><td class="sv">Flashgas: en bubbla passerar siktglaset.</td><td class="en">Flash gas: a bubble passes the sight glass.</td></tr>
+<tr><td>A17</td><td class="sv">Pendling: regulatorn skjuter över börvärdet.</td><td class="en">Hunting: the controller overshoots the setpoint.</td></tr>
+<tr><td>A30</td><td class="sv">Brandrisk: brännbart medium fick en tryckspik.</td><td class="en">Fire risk: a flammable refrigerant got a pressure spike.</td></tr>
+<tr><td>A99</td><td class="sv">Nödstopp.</td><td class="en">Emergency stop.</td></tr>
+</table></div>
+
+<h2 class="sv">Säkerhet</h2><h2 class="en">Safety</h2>
+<div class="card tip">
+<p class="sv">Hur du än vrider kan LÄCKAGET inte smälla: säkerhetsventilen håller ljudet högst 2 dB över det som går in, svaj och filter har fartgränser, och pressostaten tar topparna. Tyst in ger alltid tyst ut.</p>
+<p class="en">However you turn it, LÄCKAGET cannot blow up: the safety valve keeps the sound at most 2 dB over what comes in, wobble and filter have speed limits, and the pressostat catches the peaks. Silence in always gives silence out.</p>
+</div>
+
+<h2>241 <span class="sv">lägen</span><span class="en">presets</span></h2>
+<p class="sv">12 driftlägen gånger 20 köldmedier, plus fabriksinställningen: SERVICE, NATTSKIFT, DUBTECHNO, SLÄP, FILTERHAVERI, FLASHGAS, KOMPRESSORHAVERI, LÄRLING, ISBILDNING, HÖGTRYCK, VÄRMEBÖLJA och TRANSKRITISK. Tärningarna slumpar en del i taget, och <b>ALLT</b> slumpar en hel anläggning.</p>
+<p class="en">12 operating modes times 20 refrigerants, plus the factory setting: SERVICE, NIGHT SHIFT, DUBTECHNO, DRAG, FILTER FAILURE, FLASH GAS, COMPRESSOR FAILURE, APPRENTICE, ICING, HIGH PRESSURE, HEAT WAVE and TRANSCRITICAL. The dice randomise one part at a time, and <b>ALL</b> randomises a whole plant.</p>
+
+<p class="sub" style="margin-top:48px">payhip.com/MASKINHALLEN · phunkshunz.github.io/maskinhallen</p>
+</div>
+<script>
+function lang(en){document.body.classList.toggle('en-on',en);document.getElementById('bsv').classList.toggle('on',!en);document.getElementById('ben').classList.toggle('on',en);document.documentElement.lang=en?'en':'sv';}
+if((navigator.language||'').toLowerCase().indexOf('sv')!==0)lang(true);
+</script>
+</body>
+</html>

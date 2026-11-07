@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(LACKAGET VERSION 0.2.0)
+project(LACKAGET VERSION 1.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,7 +58,7 @@ juce_add_plugin(Lackaget
     LV2URI "${LK_LV2}"
     FORMATS VST3 AU Standalone ${PHZ_EXTRA_FORMATS})
 
-set(LK_SOURCES src/PluginProcessor.cpp)
+set(LK_SOURCES src/PluginProcessor.cpp src/PluginEditor.cpp)
 set(LK_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0 JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_sources(Lackaget PRIVATE ${LK_SOURCES})
@@ -108,4 +108,5 @@ if(LACKAGET_TESTS)
         endif()
     endfunction()
     lackaget_tool(LackagetTest tests/plugin_test.cpp)
+    lackaget_tool(LackagetSnapshot tests/gui_snapshot.cpp)   # panelen till PNG utan fönster
 endif()

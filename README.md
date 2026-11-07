@@ -13,7 +13,23 @@ Allt styrs av en medvetet felinställd regulator med dödtid. Börvärdet hoppar
 - **NÖDSTOPP / ÅTERSTART**: kompressorn varvar ner, skär ihop och startar igen (går att trigga med MIDI).
 - Tyst in = tyst ut. Allt brus i maskinen rör bara modulationen, aldrig ljudet.
 
-Status: steg 2 av 4 (pluginet: VST3, AU, LV2, Standalone, med tillfällig panel). En hållen MIDI-not = NÖDSTOPP. Repot hette tidigare Motstand-VSTi och Faslaset-VSTi; den gamla koden finns i git-historiken.
+Status: 1.0. Fullversion (låst med licensnyckel) och gratis demo för Mac, Windows och Linux. 241 lägen.
+
+![LÄCKAGET](docs/LACKAGET-panel.png)
+
+## Köp, demo och manual
+
+- Fullversionen köps i butiken: https://payhip.com/MASKINHALLEN (en bundle-nyckel låser upp alla MASKINHALLEN-maskiner).
+- Gratis demo: https://phunkshunz.github.io/maskinhallen/#lackaget
+- Manual (svenska och engelska): [docs/LACKAGET-manual.html](docs/LACKAGET-manual.html), följer med i varje zip.
+
+## Bygga zipparna (för Phunkshunz)
+
+Actions → **Bygg LACKAGET-zippar** → *Run workflow*. Efter ca 15 minuter finns sex zippar som artefakter i 3 dagar:
+`LACKAGET-macOS/Windows/Linux` (fullversionen, till Payhip) och `LACKAGET-DEMO-macOS/Windows/Linux` (till hemsidan).
+Utan nyckel släpper fullversionen igenom ljudet utan effekt.
+
+Nya nycklar: `python3 tools/licens_gen.py --help` (nyckellistan i klartext läggs aldrig i repot). Repot hette tidigare Motstand-VSTi och Faslaset-VSTi; den gamla koden finns i git-historiken.
 
 ## Testa motorn
 

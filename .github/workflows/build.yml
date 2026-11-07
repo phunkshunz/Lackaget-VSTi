@@ -1,7 +1,7 @@
 name: Testa LÄCKAGET
 
-# Steg 1: ljudmotorn testas på varje push (ca 1 min) och demoljud renderas.
-# Pluginet (JUCE), panelen och zipparna kommer i steg 2-4.
+# Motorn testas på varje push (ca 1 min) och demoljud renderas.
+# Pluginet, demon och panelbilderna testas sedan. Zipparna byggs av zippar.yml (startas för hand).
 
 on:
   push:
@@ -46,5 +46,26 @@ jobs:
       - name: Bygg och kör plugintestet
         run: |
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DLACKAGET_TESTS=ON
-          cmake --build build --target LackagetTest Lackaget_VST3 -j 4
+          cmake --build build --target LackagetTest LackagetSnapshot Lackaget_VST3 -j 4
           ./build/LackagetTest_artefacts/Release/LackagetTest
+
+      - name: Bygg och testa demon
+        run: |
+          cmake -B build-demo -DCMAKE_BUILD_TYPE=Release -DLACKAGET_TESTS=ON -DLACKAGET_DEMO=ON
+          cmake --build build-demo --target LackagetTest LackagetSnapshot -j 4
+          ./build-demo/LackagetTest_artefacts/Release/LackagetTest
+
+      - name: Rendera panelbilder (till hemsidan och Payhip)
+        run: |
+          ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-sv.png sv 1 0 6
+          ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-en.png en 1 41 8
+          ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-en-2x.png en 2 141 8
+          ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-las.png en 0.75 0 2 locked
+          ./build-demo/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-demo.png en 1 0 6
+
+      - name: Ladda upp panelbilderna
+        uses: actions/upload-artifact@v4
+        with:
+          name: LACKAGET-panel
+          path: LACKAGET-panel-*.png
+          retention-days: 30

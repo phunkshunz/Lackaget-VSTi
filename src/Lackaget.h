@@ -108,17 +108,17 @@ struct Settings
 {
     int   medium      = 0;      // index i kMedier
     int   borvarde    = 1;      // Rate
-    float hunting     = 0.30f;  // EXPANSIONSVENTIL HUNTING: hur mycket regulatorn överkompenserar
-    float behorighet  = 0.15f;  // BEHÖRIGHET: 0 kat 1-tekniker .. 1 lärling fredag 15:30
-    float last        = 0.30f;  // VÄRMELAST: hur mycket låten stör regulatorn
-    float ventil      = 0.25f;  // svaj i tonhöjd (djup)
-    float forangare   = 0.20f;  // hur mycket filtret följer ventilen
-    float ton         = 1.00f;  // filtrets grundläge (0 = 120 Hz .. 1 = 20 kHz)
-    float resonans    = 0.20f;
-    float kompressor  = 0.25f;  // mättnad
+    float hunting     = 0.40f;  // EXPANSIONSVENTIL HUNTING: hur mycket regulatorn överkompenserar
+    float behorighet  = 0.20f;  // BEHÖRIGHET: 0 kat 1-tekniker .. 1 lärling fredag 15:30
+    float last        = 0.40f;  // VÄRMELAST: hur mycket låten stör regulatorn
+    float ventil      = 0.30f;  // svaj i tonhöjd (djup)
+    float forangare   = 0.35f;  // hur mycket filtret följer ventilen
+    float ton         = 0.80f;  // filtrets grundläge (0 = 120 Hz .. 1 = 20 kHz)
+    float resonans    = 0.30f;
+    float kompressor  = 0.30f;  // mättnad
     float siktglas    = 0.10f;  // bubblor
-    float oljeretur   = 0.00f;  // släp: off-beat-16-delar kommer sent + modulationen kletar
-    float spridning   = 0.30f;  // vänster och höger förångare pendlar olika
+    float oljeretur   = 0.10f;  // släp: off-beat-16-delar kommer sent + modulationen kletar
+    float spridning   = 0.40f;  // vänster och höger förångare pendlar olika
     float pressostat  = -0.5f;  // tak i dBFS
     float mix         = 1.00f;
     float ut          = 0.00f;  // dB
@@ -373,10 +373,10 @@ public:
                 { const float sp = m.brand * 1.6f * rng.bip(); plant[0].spike = sp; plant[1].spike = sp * 0.8f; larmNow |= LarmBrand; }
 
                 // alarms
-                const float pe = std::max (plant[0].peakErr, plant[1].peakErr);
-                if (plant[0].u >= 2.45f) larmNow |= LarmHogtryck;
-                if (plant[0].u <= -2.45f) larmNow |= LarmLagtryck;
-                if (pe > 1.6f) larmNow |= LarmPendling;
+                // the plant's own alarms: pressure outside the setpoint band, and overshoot past the setpoint
+                if (plant[0].y > 1.8f)  larmNow |= LarmHogtryck;
+                if (plant[0].y < -1.8f) larmNow |= LarmLagtryck;
+                if ((plant[0].y - plant[0].r) * (plant[0].r >= 0.f ? 1.f : -1.f) > 0.55f) larmNow |= LarmPendling;
                 (void) stepPhase;
             }
             if (++ctlCount >= kCtl) ctlCount = 0;

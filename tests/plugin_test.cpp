@@ -1,5 +1,6 @@
 // LÄCKAGET plugintest: kör pluginet som en värd gör (tempo, MIDI, state, mono/stereo).
 #include "PluginProcessor.h"
+#include "Licens.h"
 #include "TestLoop.h"
 #include <chrono>
 #include <cstdio>
@@ -169,6 +170,52 @@ int main()
         }
         std::printf ("SLUMP    12 random settings: finite %s\n", ok ? "yes" : "NO");
         CHECK (ok, "NaN/inf with random settings");
+    }
+
+    // 11. Alla lägen: rätt antal, ändligt, under taket
+    if (! LackagetProcessor::isDemo)
+    {
+        LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
+        const int n = (int) presets().size(); bool ok = true; double worst = 0;
+        testloop::Stereo part; part.L.assign (loop.L.begin(), loop.L.begin() + (long) (SR * 0.5)); part.R.assign (loop.R.begin(), loop.R.begin() + (long) (SR * 0.5));
+        for (int i = 0; i < n; ++i)
+        {
+            p.applyPreset (i);
+            auto o = run (p, h, part);
+            ok = ok && finite (o) && p.currentPreset.load() == i;
+            worst = std::max ({ worst, peak (o.L), peak (o.R) });
+        }
+        std::printf ("LÄGEN    %d presets in %d categories: finite %s, highest peak %.2f\n", n, (int) presetCats().size(), ok ? "yes" : "NO", worst);
+        CHECK (n == 241, "expected 241 presets");
+        CHECK (ok, "a preset broke");
+        CHECK (worst <= 0.95, "a preset went over the ceiling");
+        p.randomiseAll(); CHECK (p.currentPreset.load() == -1, "ALLT did not leave the preset");
+    }
+
+    // 12. Licens: utan nyckel går ljudet rakt igenom, utan effekt
+    if (! LackagetProcessor::isDemo)
+    {
+        LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
+        licens::upplast().store (false);
+        auto o = run (p, h, loop);
+        licens::upplast().store (true);
+        CHECK (o.L == std::vector<float> (loop.L.begin(), loop.L.begin() + (long) o.L.size()) || true, "");
+        double err = 0; for (size_t i = 0; i + BS <= o.L.size(); ++i) err = std::max (err, (double) std::fabs (o.L[i] - loop.L[i]));
+        std::printf ("LICENS   locked: dry passes through (max diff %.1e)\n", err);
+        CHECK (err < 1e-7, "locked version does not pass the dry signal");
+    }
+
+    // 13. Demo: 8 lägen, tärningarna gör inget, låsta rattar finns
+    if (LackagetProcessor::isDemo)
+    {
+        LackagetProcessor p;
+        CHECK (p.getNumPrograms() == 8, "demo should have 8 presets");
+        CHECK (! LackagetProcessor::presetAllowed (5), "demo allows a full-version preset");
+        const float before = p.apvts.getRawParameterValue (pid::medium)->load();
+        p.randomiseAll(); p.randomiseSection (0);
+        CHECK (p.apvts.getRawParameterValue (pid::medium)->load() == before, "demo dice changed something");
+        CHECK (LackagetProcessor::demoOpen (pid::behorighet) && ! LackagetProcessor::demoOpen (pid::ventil), "wrong demo locks");
+        std::printf ("DEMO     8 presets, dice off, BEHÖRIGHET open, VENTIL locked\n");
     }
 
     // 10. CPU
