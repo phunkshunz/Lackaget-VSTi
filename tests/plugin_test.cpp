@@ -108,7 +108,8 @@ int main()
         CHECK (rms (o.L, (size_t) SR, o.L.size() - BS) < 1e-4, "the NÖDSTOPP parameter does nothing");
     }
 
-    // 5. Spara och ladda: allt kommer tillbaka
+    // 5. Spara och ladda: allt kommer tillbaka (demon sparar medvetet inget)
+    if (! LackagetProcessor::isDemo)
     {
         LackagetProcessor a; setParam (a, pid::medium, 3.f); setParam (a, pid::behorighet, 0.77f); setParam (a, pid::ut, -6.f); setParam (a, pid::seed, 1234.f);
         juce::MemoryBlock mb; a.getStateInformation (mb);
