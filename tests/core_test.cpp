@@ -229,6 +229,62 @@ int main()
         CHECK (distinct == kNumMedier, "some media sound identical");
     }
 
+    // 11. INGA GLITCHAR: svajet glider mjukt för alla medier, även lärlingen på max
+    {
+        double worstJump = 0, worstRange = 0, worstSpike = 0;
+        const double f = 330.0, A = 0.063, w = 2 * M_PI * f / SR;
+        for (int med = 0; med < kNumMedier; ++med)
+        {
+            Lackaget m; m.prepare (SR, 256);
+            Settings s = transparent(); s.medium = med; s.behorighet = 1; s.hunting = 1; s.ventil = 1; s.last = 0;
+            s.borvarde = med % kNumRates; m.setSettings (s);
+            Stereo sine; sine.L.resize ((size_t) (SR * 6)); for (size_t i = 0; i < sine.size(); ++i) sine.L[i] = (float) (A * std::sin (w * i));
+            sine.R = sine.L;
+            auto o = run (m, sine, 128.0);
+            double last = -1, lf = 0;
+            for (size_t i = (size_t) SR; i < o.size(); ++i)
+                if (o.L[i - 1] < 0 && o.L[i] >= 0)
+                {
+                    const double t = i - 1 + o.L[i - 1] / (o.L[i - 1] - o.L[i]);
+                    if (last > 0) { const double fr = SR / (t - last);
+                        worstRange = std::max (worstRange, std::fabs (1200 * std::log2 (fr / f)));
+                        if (lf > 0) { worstJump = std::max (worstJump, std::fabs (1200 * std::log2 (fr / lf))); }
+                        lf = fr; }
+                    last = t;
+                }
+            for (size_t i = (size_t) SR; i < o.size(); ++i)
+                worstSpike = std::max (worstSpike, std::fabs (o.L[i] - 2 * o.L[i - 1] + o.L[i - 2]) / (A * w * w));
+        }
+        std::printf ("GLITCH   all media, apprentice + VENTIL max: pitch within +-%.0f c, max jump %.1f c per cycle, spike %.2fx\n", worstRange, worstJump, worstSpike);
+        CHECK (worstRange < 120.0, "pitch swings too far");
+        CHECK (worstJump < 15.0, "the pitch jumps (glitch)");
+        CHECK (worstSpike < 1.5, "clicks in the signal");
+    }
+
+    // 12. INGA EXPLOSIONER: 120 slumpade inställningar, aldrig mer än +2.5 dB över ingången
+    {
+        Rng rnd (99); double worstRms = -99, worstPk = -99;
+        double inPk = 0; for (float v : loop.L) inPk = std::max (inPk, (double) std::fabs (v));
+        const double inRms = rms (loop.L);
+        Stereo part; part.L.assign (loop.L.begin(), loop.L.begin() + (long) (SR * 4)); part.R.assign (loop.R.begin(), loop.R.begin() + (long) (SR * 4));
+        for (int k = 0; k < 120; ++k)
+        {
+            Lackaget m; m.prepare (SR, 256);
+            Settings s; s.medium = (int) (rnd.uni() * kNumMedier); s.borvarde = (int) (rnd.uni() * kNumRates);
+            for (float* v : { &s.hunting, &s.behorighet, &s.last, &s.ventil, &s.forangare, &s.ton, &s.resonans, &s.kompressor, &s.siktglas, &s.oljeretur, &s.spridning })
+                *v = rnd.uni();
+            if (k % 3 == 0) { s.resonans = 1; s.kompressor = 1; s.behorighet = 1; }
+            s.seed = (uint32_t) k + 1; m.setSettings (s);
+            auto o = run (m, part, 128.0);
+            worstRms = std::max (worstRms, db (rms (o.L) / rms (part.L)));
+            worstPk = std::max (worstPk, db (peak (o.L) / inPk));
+        }
+        (void) inRms;
+        std::printf ("SÄKERHET 120 random settings: loudest %+.1f dB rms, highest peak %+.1f dB over the input\n", worstRms, worstPk);
+        CHECK (worstRms < 2.5, "louder than the safety valve allows");
+        CHECK (worstPk < 3.0, "a peak jumped out");
+    }
+
     // 10. CPU: hur mycket av en kärna
     {
         Lackaget m; m.prepare (SR, 256);

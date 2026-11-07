@@ -195,6 +195,7 @@ public:
     static constexpr float kBaseMs = 8.f;         // fixed latency of the valve delay
     static constexpr float kWobbleMs = 5.f;       // max pitch-wobble excursion
     static constexpr float kDragMs = 28.f;        // max OLJERETUR drag
+    static constexpr float kLookMs = 1.5f;        // PRESSOSTAT look-ahead (part of the fixed latency)
 
     void prepare (double sampleRate, int /*maxBlock*/)
     {
@@ -205,6 +206,8 @@ public:
         const float dt = kCtl / (float) sr;
         for (auto& a : plant) a.prepare ((int) std::ceil (2.0 / dt));
         for (auto& d : dc) d.prepare (sr);
+        for (auto& d : look) d.prepare (lookSamples() + 4);
+        lookPeak.assign ((size_t) lookSamples() + 1, 0.f);
         reset();
     }
 
@@ -216,6 +219,12 @@ public:
         for (auto& f : filt) f.reset();
         for (auto& s : sat) s.reset();
         for (auto& d : dc) d.reset();
+        for (auto& d : look) d.reset();
+        std::fill (lookPeak.begin(), lookPeak.end(), 0.f); lookW = 0;
+        velL = velR = wob1L = wob1R = wobL = wobR = 0; uSm1L = uSm1R = uSmL = uSmR = 0; logFcL = logFcR = -1.f;
+        dragA = dragB = 0; dragX = 0; dragFading = false;
+        bubW = 0; bubLpL = bubLpR = 0; bubPhase = 0;
+        agc = -1.f; inMs = satMs = 0;   // -1: set to 1/drive on the first sample (no loud first hit) gIn = gOut = 0; guard = 1.f; limGain = 1.f;
         plant[0].rng.reseed (cfg.seed * 3 + 1); plant[1].rng.reseed (cfg.seed * 7 + 5); rng.reseed (cfg.seed);
         envFast = envSlow = 0; gapEnv = gapRef = 0; ctlCount = 0; ppqFree = 0;
         modL = modR = modLp = modRp = 0; uL = uR = 0; dragNow = 0;
@@ -253,7 +262,9 @@ public:
     }
     bool nodstoppAktiv() const { return stopState == Stannar || stopState == Stilla; }
 
-    int latencySamples() const { return (int) std::lround (kBaseMs * 0.001 * sr); }
+    int latencySamples() const { return baseSamples() + lookSamples(); }
+    int baseSamples() const { return (int) std::lround (kBaseMs * 0.001 * sr); }
+    int lookSamples() const { return std::max (1, (int) std::lround (kLookMs * 0.001 * sr)); }
 
     // stereo in place
     void process (float* L, float* R, int n)
@@ -267,19 +278,34 @@ public:
         const float outGain = dbToGain (cfg.ut);
         const float ceil = dbToGain (std::min (cfg.pressostat, 0.f));
         const float drive = 1.f + 9.f * cfg.kompressor * (0.4f + 0.6f * m.tryck);
-        const float makeup = 0.25f / std::tanh (drive * 0.25f);   // keeps a -12 dBFS signal at the same level
+        // KOMPRESSOR is level-neutral: an automatic make-up gain follows the real loudness (never a +10 dB jump)
+        const float msA = 1.f - std::exp (-1.f / (0.30f * (float) sr));
+        const float agcA = 1.f - std::exp (-1.f / (0.15f * (float) sr));
+        // SÄKERHETSVENTIL: the wet signal may never be more than +2 dB louder than what came in
+        const float gdA = 1.f - std::exp (-1.f / (0.20f * (float) sr));
+        const float guardDown = 1.f - std::exp (-1.f / (0.025f * (float) sr)), guardUp = 1.f - std::exp (-1.f / (0.6f * (float) sr));
+        // EXPANSIONSVENTIL: the pitch can only move this fast (max deviation per sample = max pitch change)
+        const float wobA = 1.f - std::exp (-2.f * kPi * 7.f / (float) sr);
+        const float maxDev = 0.0015f + 0.034f * cfg.ventil;          // 0.15 % .. 3.5 % (about 60 cents)
+        const float velA = 1.f - std::exp (-2.f * kPi * 6.f / (float) sr);
+        // FÖRÅNGARE: smooth valve, and the cutoff may sweep at most this many octaves per second
+        const float uA = 1.f - std::exp (-2.f * kPi * 18.f * dtCtl);
+        const float maxOct = 22.f * dtCtl;
+        const float lookN = (float) lookSamples();
+        const float limAtt = 1.f - std::exp (-3.f / lookN), limRel2 = 1.f - std::exp (-1.f / (0.12f * (float) sr));
+        const float bubA = 1.f - std::exp (-2.f * kPi * 1800.f / (float) sr);
         const float asym = 0.25f * cfg.kompressor * m.tryck;
         // TON 1 = fully open whatever the medium; lower down, icy media sit brighter and dark ones darker
         const float tonEff = clampf (cfg.ton + (m.ljus - 0.5f) * 0.3f * (1.f - cfg.ton), 0.f, 1.f);
         const float baseCut = 120.f * std::pow (22000.f / 120.f, tonEff);
         const float kRes = 1.414f - 1.32f * clampf (cfg.resonans, 0.f, 1.f);   // 1/Q, Butterworth at 0
+        const float resComp = std::pow (kRes / 1.414f, 0.35f);   // high resonance is turned down so it can't whistle out
         const float wobble = cfg.ventil * kWobbleMs * 0.001f * (float) sr * clampf (std::sqrt (m.troghet / 0.3f), 0.6f, 1.5f);   // slow plants swing wider
         const float base = kBaseMs * 0.001f * (float) sr;
         const float dragMax = cfg.oljeretur * kDragMs * 0.001f * (float) sr;
         const float smear = 1.f - std::exp (-dtCtl / (0.004f + cfg.oljeretur * 0.15f * beatSec));
         const float envA = 1.f - std::exp (-1.f / (0.0015f * (float) sr)), envR = 1.f - std::exp (-1.f / (0.060f * (float) sr));
         const float envS = 1.f - std::exp (-1.f / (0.400f * (float) sr));
-        const float limRel = 1.f - std::exp (-1.f / (0.080f * (float) sr));
         gapDecay = std::exp (-1.f / (0.012f * (float) sr)); gapRefDecay = std::exp (-1.f / (0.5f * (float) sr));
         uint32_t larmNow = 0;
 
@@ -319,12 +345,16 @@ public:
 
                 // filter coefficients for this tick (interpolated per sample)
                 gPrev = gNow; openPrev = openNow;
+                uSm1L += uA * (uL - uSm1L); uSmL += uA * (uSm1L - uSmL);
+                uSm1R += uA * (uR - uSm1R); uSmR += uA * (uSm1R - uSmR);
                 for (int c = 0; c < 2; ++c)
                 {
-                    const float uu = c == 0 ? uL : uR;
-                    float fc = baseCut * std::pow (2.f, cfg.forangare * 3.f * uu);
-                    if (stopState != Kor) fc *= 0.15f + 0.85f * speed * speed;   // the evaporator goes dark when the motor dies
-                    fc = clampf (fc, 30.f, 0.45f * (float) sr);
+                    const float uu = c == 0 ? uSmL : uSmR;
+                    float lf = std::log2 (baseCut) + cfg.forangare * 3.f * uu;
+                    if (stopState != Kor) lf += std::log2 (0.15f + 0.85f * speed * speed);   // the evaporator goes dark when the motor dies
+                    float& st = c == 0 ? logFcL : logFcR;
+                    st = st < 0.f ? lf : st + clampf (lf - st, -maxOct, maxOct);
+                    const float fc = clampf (std::exp2 (st), 30.f, 0.45f * (float) sr);
                     gNow[(size_t) c] = std::tan (kPi * fc / (float) sr);
                     openNow[(size_t) c] = clampf ((fc - 13000.f) / 7000.f, 0.f, 1.f);   // near the top: fade the filter out
                 }
@@ -353,27 +383,51 @@ public:
             const float ci = (float) ctlCount / (float) kCtl;
 
             // ---------------- KOMPRESSOR
-            const float dPress = 1.f + 0.35f * std::fabs (plant[0].r - plant[0].y) * cfg.kompressor;
+            const float dPress = 1.f + 0.25f * std::tanh (std::fabs (plant[0].r - plant[0].y)) * cfg.kompressor;
             float sL = inL, sR = inR;
+            inMs += msA * (0.5f * (inL * inL + inR * inR) - inMs);
+            if (agc < 0.f) agc = 1.f / drive;
             if (cfg.kompressor > 0.001f)
             {
                 // symmetric tanh + a square term for warmth (even harmonics). Zero in = zero out.
                 const float tl = sat[0].process (inL * drive * dPress), tr = sat[1].process (inR * drive * dPress);
-                sL = dc[0].process ((tl + asym * tl * tl) * makeup);
-                sR = dc[1].process ((tr + asym * tr * tr) * makeup);
+                const float rawL = dc[0].process (tl + asym * tl * tl), rawR = dc[1].process (tr + asym * tr * tr);
+                satMs += msA * (0.5f * (rawL * rawL + rawR * rawR) - satMs);
+                if (inMs > 1.0e-10f && satMs > 1.0e-12f)
+                    agc += agcA * (clampf (std::sqrt (inMs / satMs), 0.05f, 2.f) - agc);
+                sL = rawL * agc; sR = rawR * agc;
             }
+            else { agc = 1.f / drive; satMs = inMs * drive * drive; }
 
             // ---------------- EXPANSIONSVENTIL + OLJERETUR + NÖDSTOPP (one varispeed delay)
             gapEnv = std::max (mono, gapEnv * gapDecay);
             gapRef = std::max (gapEnv, gapRef * gapRefDecay);
-            const bool quiet = gapEnv < 0.0005f || gapEnv < 0.06f * gapRef;
-            const float slew = quiet ? 1.0f : 0.0004f;     // in a gap it may jump; under a sound it barely moves
-            dragNow += clampf (dragTarget - dragNow, -slew, slew);
+            // OLJERETUR: the timing jumps with a 5 ms crossfade between two read heads, started once the hit has rung out
+            if (! dragFading && std::fabs (dragTarget - dragA) > 0.5f && (gapEnv < 0.001f || gapEnv < 0.3f * gapRef))
+            { dragB = dragTarget; dragX = 0.f; dragFading = true; }
+            // EXPANSIONSVENTIL: smoothed twice, then speed-limited, so the pitch can never jump
+            {
+                const float tL = wobble * std::tanh (modL * 0.6f), tR = wobble * std::tanh (modR * 0.6f);
+                wob1L += wobA * (tL - wob1L); wob1R += wobA * (tR - wob1R);
+                // the speed itself is soft-limited and smoothed, so the pitch glides instead of flipping
+                const float vdL = wobA * (wob1L - wobL) * 4.f, vdR = wobA * (wob1R - wobR) * 4.f;
+                velL += velA * (maxDev * std::tanh (vdL / maxDev) - velL);
+                velR += velA * (maxDev * std::tanh (vdR / maxDev) - velR);
+                wobL += velL; wobR += velR;
+            }
             dly[0].push (sL); dly[1].push (sR);
             advanceStop();
-            const float dl = base + wobble * std::tanh (modL * 0.6f) + dragNow + lag;
-            const float dr = base + wobble * std::tanh (modR * 0.6f) + dragNow + lag;
+            const float dl = base + wobL + dragA + lag;
+            const float dr = base + wobR + dragA + lag;
             float vL = dly[0].read (std::max (1.f, dl)), vR = dly[1].read (std::max (1.f, dr));
+            if (dragFading)
+            {
+                dragX += 1.f / (0.005f * (float) sr);
+                const float t = std::min (dragX, 1.f);
+                const float bL = dly[0].read (std::max (1.f, dl - dragA + dragB)), bR = dly[1].read (std::max (1.f, dr - dragA + dragB));
+                vL += t * (bL - vL); vR += t * (bR - vR);
+                if (dragX >= 1.f) { dragA = dragB; dragFading = false; }
+            }
             if (xfade > 0.f)   // restart: crossfade from the lagging head back to real time
             {
                 const float liveL = dly[0].read (std::max (1.f, dl - lag)), liveR = dly[1].read (std::max (1.f, dr - lag));
@@ -386,6 +440,7 @@ public:
             const float gl = gPrev[0] + (gNow[0] - gPrev[0]) * ci, gr = gPrev[1] + (gNow[1] - gPrev[1]) * ci;
             float fL = filt[0].lp (vL, gl, kRes), fR = filt[1].lp (vR, gr, kRes);
             const float opL = openPrev[0] + (openNow[0] - openPrev[0]) * ci, opR = openPrev[1] + (openNow[1] - openPrev[1]) * ci;
+            fL *= resComp; fR *= resComp;
             fL += opL * (vL - fL); fR += opR * (vR - fR);
             if (cfg.ton >= 0.999f && cfg.forangare < 0.001f && stopState == Kor) { fL = vL; fR = vR; }   // fully open: bypass
 
@@ -408,37 +463,53 @@ public:
                 const float pPerMs = cfg.siktglas * (0.02f + 0.6f * m.bubblor + 0.5f * flash) * (0.3f + 3.f * envFast);
                 if (rng.uni() < pPerMs * 1000.f / (float) sr)
                 {
-                    bubbleLen = bubbleLeft = (int) ((0.002f + 0.020f * rng.uni()) * (float) sr);
-                    bubbleDecim = 2 + (int) (rng.uni() * (2.f + 14.f * cfg.siktglas));
-                    bubbleDepth = 0.25f + 0.65f * cfg.siktglas * rng.uni();
+                    bubbleLen = bubbleLeft = (int) ((0.010f + 0.030f * rng.uni()) * (float) sr);
+                    bubbleDepth = 0.15f + 0.55f * cfg.siktglas * rng.uni();
                     larmNow |= LarmFlashgas;
                 }
             }
-            if (bubbleLeft > 0)
             {
-                const float t = 1.f - (float) bubbleLeft / (float) bubbleLen;
-                const float w = 0.5f - 0.5f * std::cos (2.f * kPi * t);          // smooth window: no clicks
-                if (holdCount <= 0) { holdL = fL; holdR = fR; holdCount = bubbleDecim; }
-                --holdCount;
+                float w = 0.f;
+                if (bubbleLeft > 0)
+                {
+                    const float t = 1.f - (float) bubbleLeft / (float) bubbleLen;
+                    w = 0.5f - 0.5f * std::cos (2.f * kPi * t);          // smooth window: no clicks
+                    --bubbleLeft;
+                }
+                // the bubble darkens and chokes the sound for a moment, like gas passing the sight glass
+                const float a = 1.f + w * (bubA - 1.f);
+                bubLpL += a * (fL - bubLpL); bubLpR += a * (fR - bubLpR);
                 const float choke = 1.f - bubbleDepth * w;
-                fL = (fL + w * (holdL - fL)) * choke;
-                fR = (fR + w * (holdR - fR)) * choke;
-                --bubbleLeft;
+                fL = bubLpL * choke; fR = bubLpR * choke;
             }
 
-            // ---------------- HÖGTRYCKSPRESSOSTAT
-            float oL = fL * outGain, oR = fR * outGain;
-            const float pk = std::max (std::fabs (oL), std::fabs (oR));
-            limEnv = pk > limEnv ? pk : limEnv + limRel * (pk - limEnv);
-            const float gainLim = limEnv > ceil ? ceil / limEnv : 1.f;
-            oL *= gainLim; oR *= gainLim;
-            if (gainLim < 0.5f) larmNow |= LarmPressostat;
-            grDb = std::max (grDb * 0.9995f, -20.f * std::log10 (std::max (gainLim, 1.0e-4f)));
-            oL = clampf (oL, -ceil, ceil); oR = clampf (oR, -ceil, ceil);
+            // ---------------- SÄKERHETSVENTIL: never more than +2 dB over the input loudness
+            gIn  += gdA * (0.5f * (inL * inL + inR * inR) - gIn);
+            gOut += gdA * (0.5f * (fL * fL + fR * fR) - gOut);
+            {
+                const float lim = 1.585f * gIn + 1.0e-12f;             // +2 dB in power
+                const float target = gOut > lim ? std::sqrt (lim / gOut) : 1.f;
+                guard += (target < guard ? guardDown : guardUp) * (target - guard);
+            }
+            float oL = fL * guard * outGain, oR = fR * guard * outGain;
+
+            // ---------------- HÖGTRYCKSPRESSOSTAT: look-ahead peak limiter, then a soft safety clip
+            look[0].push (oL); look[1].push (oR);
+            lookPeak[(size_t) lookW] = std::max (std::fabs (oL), std::fabs (oR));
+            lookW = (lookW + 1) % (int) lookPeak.size();
+            float pk = 0.f; for (float v : lookPeak) pk = std::max (pk, v);
+            const float target = pk > ceil ? ceil / pk : 1.f;
+            limGain += (target < limGain ? limAtt : limRel2) * (target - limGain);
+            oL = look[0].read (lookN) * limGain; oR = look[1].read (lookN) * limGain;
+            if (limGain < 0.5f) larmNow |= LarmPressostat;
+            grDb = std::max (grDb * 0.9995f, -20.f * std::log10 (std::max (limGain, 1.0e-4f)));
+            auto softClip = [ceil] (float x) { const float a = std::fabs (x), k = 0.9f * ceil;
+                return a <= k ? x : std::copysign (k + (ceil - k) * std::tanh ((a - k) / (ceil - k)), x); };
+            oL = softClip (oL); oR = softClip (oR);
 
             // dry is delayed by the same fixed latency so MIX does not comb
             dly[2].push (inL); dly[3].push (inR);
-            const float dryL = dly[2].read (base), dryR = dly[3].read (base);
+            const float dryL = dly[2].read (base + lookN), dryR = dly[3].read (base + lookN);
             L[i] = dryL + wet * (oL - dryL);
             R[i] = dryR + wet * (oR - dryR);
 
@@ -521,7 +592,11 @@ private:
     float bubbleDepth = 0, holdL = 0, holdR = 0;
     StopState stopState = Kor;
     float speed = 1, speed0 = 1, lag = 0, xfade = 0, stopTimer = 0;
-    float limEnv = 0, grDb = 0;
+    float limEnv = 0, grDb = 0, limGain = 1.f, guard = 1.f, gIn = 0, gOut = 0, agc = 1.f, inMs = 0, satMs = 0;
+    std::array<Delay, 2> look; std::vector<float> lookPeak; int lookW = 0;
+    float velL = 0, velR = 0, wob1L = 0, wob1R = 0, wobL = 0, wobR = 0, uSm1L = 0, uSm1R = 0, uSmL = 0, uSmR = 0, logFcL = -1.f, logFcR = -1.f;
+    float dragA = 0, dragB = 0, dragX = 0; bool dragFading = false;
+    float bubW = 0, bubLpL = 0, bubLpR = 0, bubPhase = 0;
     uint32_t larm = 0;
 };
 
