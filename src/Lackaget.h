@@ -124,6 +124,10 @@ struct Settings
     float ut          = 0.00f;  // dB
     float stopptid    = 0.70f;  // sekunder
     float starttid    = 0.90f;  // sekunder
+    // ---- 1.1: levande stök (allt 0 = exakt som 1.0)
+    float liv         = 0.0f;   // LIV: rattarna vandrar själva inom ramar, nytt läge varje takt, loopar över 8 takter
+    float storning    = 0.0f;   // STÖRNING: korta haverier i takt (ventilhack, isbildning, flashgas, hicka)
+    float svans       = 0.0f;   // SVANS: mörkt pingpong-eko som störningarna stänker in i
     uint32_t seed     = 1;
 };
 
@@ -208,6 +212,10 @@ public:
         for (auto& d : dc) d.prepare (sr);
         for (auto& d : look) d.prepare (lookSamples() + 4);
         lookPeak.assign ((size_t) lookSamples() + 1, 0.f);
+        tailMax = (int) std::ceil (2.6 * sr);
+        for (auto& t : tail) t.prepare (tailMax + 8);
+        tLpA = 1.f - std::exp (-2.f * kPi * 3200.f / (float) sr);
+        tHpA = 1.f - std::exp (-2.f * kPi * 200.f / (float) sr);
         reset();
     }
 
@@ -233,6 +241,10 @@ public:
         speed = 1; lag = 0; stopState = Kor; xfade = 0; stopTimer = 0;
         limEnv = 0; grDb = 0; larm = 0; firstCtl = true;
         stepIdx = -1;
+        for (auto& t : tail) t.reset();
+        tLp[0] = tLp[1] = tHp[0] = tHp[1] = 0; tailE = 0;
+        evS16 = -999999; evLeft = 0; evLen = 1; evType = 0; evWNow = 0; hickLag = 0; hickX = 0;
+        livBar = -999999; for (auto& o : livNow) o = 0.f; for (auto& o : livTgt) o = 0.f;
     }
 
     void setSettings (const Settings& s)
@@ -269,6 +281,10 @@ public:
     // stereo in place
     void process (float* L, float* R, int n)
     {
+        // LIV: rattarna vandrar inom ramar. Användarens värden sparas och läggs tillbaka efter blocket.
+        const Settings user = cfg;
+        updateLiv (n);
+        struct Restore { Settings& c; const Settings& u; ~Restore() { c = u; } } restore { cfg, user };
         const Koldmedium& m = kMedier[cfg.medium];
         const float stepBeats = kRateBeats[cfg.borvarde];
         const double ppqPerSample = tempo / 60.0 / sr;
@@ -352,6 +368,7 @@ public:
                     const float uu = c == 0 ? uSmL : uSmR;
                     float lf = std::log2 (baseCut) + cfg.forangare * 3.f * uu;
                     if (stopState != Kor) lf += std::log2 (0.15f + 0.85f * speed * speed);   // the evaporator goes dark when the motor dies
+                    if (evType == 1 && evLeft > 0) lf -= 3.2f * evDepth * evWNow;              // ISBILDNING: förångaren fryser igen en stund
                     float& st = c == 0 ? logFcL : logFcR;
                     st = st < 0.f ? lf : st + clampf (lf - st, -maxOct, maxOct);
                     const float fc = clampf (std::exp2 (st), 30.f, 0.45f * (float) sr);
@@ -368,6 +385,33 @@ public:
                 const bool off = (upcoming & 1) != 0;
                 dragTarget = off ? dragMax * (1.f + 0.35f * cfg.behorighet * rng.bip()) : 0.f;
 
+                // STÖRNING: på varje ny sextondel kan ett kort haveri starta. Bestäms av serienumret och var i
+                // loopen vi är, så samma takt låter likadant varje varv (loopar över 4 takter, nytt var 16:e takt).
+                if (s16 != evS16)
+                {
+                    evS16 = s16;
+                    if (cfg.storning > 0.001f && evLeft <= 0)
+                    {
+                        const long bar = (long) std::floor (beat / 4.0);
+                        const long key = ((bar % 4) + 4) % 4 + 4 * (long) std::floor ((double) bar / 16.0);
+                        const int pos = (int) (((s16 % 16) + 16) % 16);
+                        Rng er ((uint32_t) (cfg.seed * 977u + (uint32_t) (key * 131 + pos) * 2654435761u));
+                        er.next();
+                        const float p = 0.03f + 0.22f * cfg.storning * cfg.storning;
+                        if (er.uni() < p * (pos % 4 == 0 ? 0.6f : 1.0f))   // helst mellan slagen, så kicken får stå
+                        {
+                            static constexpr float lens[3] = { 1.f, 2.f, 4.f };
+                            const float l16 = lens[std::min (2, (int) (er.uni() * 3.f))];
+                            evType = std::min (3, (int) (er.uni() * 4.f));
+                            evLen = evLeft = std::max (64, (int) (l16 * 0.25f * beatSec * (float) sr));
+                            evDepth = (0.45f + 0.55f * er.uni()) * (0.4f + 0.6f * cfg.storning);
+                            evSign = er.uni() < 0.5f ? -1.f : 1.f;
+                            if (evType == 2) { bubbleLen = bubbleLeft = std::max (64, std::min (evLen, (int) (0.06f * (float) sr)));
+                                               bubbleDepth = 0.25f + 0.5f * evDepth; larmNow |= LarmFlashgas; }
+                        }
+                    }
+                }
+
                 // flammable media: rare pressure spikes on loud onsets
                 if (m.brand > 0.f && envFast > 2.5f * envSlow + 0.02f && rng.uni() < m.brand * 0.02f * (0.3f + cfg.last))
                 { const float sp = m.brand * 1.6f * rng.bip(); plant[0].spike = sp; plant[1].spike = sp * 0.8f; larmNow |= LarmBrand; }
@@ -381,6 +425,16 @@ public:
             }
             if (++ctlCount >= kCtl) ctlCount = 0;
             const float ci = (float) ctlCount / (float) kCtl;
+
+            // störningens fönster: mjukt upp och ner, inga klick
+            float evW = 0.f;
+            if (evLeft > 0)
+            {
+                const float t = 1.f - (float) evLeft / (float) evLen;
+                evW = std::sin (kPi * t);
+                --evLeft;
+            }
+            evWNow = evW;
 
             // ---------------- KOMPRESSOR
             const float dPress = 1.f + 0.25f * std::tanh (std::fabs (plant[0].r - plant[0].y)) * cfg.kompressor;
@@ -407,7 +461,9 @@ public:
             { dragB = dragTarget; dragX = 0.f; dragFading = true; }
             // EXPANSIONSVENTIL: smoothed twice, then speed-limited, so the pitch can never jump
             {
-                const float tL = wobble * std::tanh (modL * 0.6f), tR = wobble * std::tanh (modR * 0.6f);
+                float tL = wobble * std::tanh (modL * 0.6f), tR = wobble * std::tanh (modR * 0.6f);
+                if (evType == 0 && evW > 0.f)   // VENTILHACK: tonhöjden dyker eller lyfter en stund
+                { const float e = evSign * evDepth * evW * kWobbleMs * 0.001f * (float) sr * 0.9f; tL += e; tR += e * 0.85f; }
                 wob1L += wobA * (tL - wob1L); wob1R += wobA * (tR - wob1R);
                 // the speed itself is soft-limited and smoothed, so the pitch glides instead of flipping
                 const float vdL = wobA * (wob1L - wobL) * 4.f, vdR = wobA * (wob1R - wobR) * 4.f;
@@ -417,8 +473,11 @@ public:
             }
             dly[0].push (sL); dly[1].push (sR);
             advanceStop();
-            const float dl = base + wobL + dragA + lag;
-            const float dr = base + wobR + dragA + lag;
+            // HICKA: motorn tappar varv en kort stund (bandet bromsar och tar sig), sedan tonas den tillbaka till realtid
+            if (evType == 3 && evW > 0.f) hickLag += 0.55f * evDepth * evW;
+            else if (hickLag > 0.f && hickX <= 0.f) hickX = 1.f;
+            const float dl = base + wobL + dragA + lag + hickLag;
+            const float dr = base + wobR + dragA + lag + hickLag;
             float vL = dly[0].read (std::max (1.f, dl)), vR = dly[1].read (std::max (1.f, dr));
             if (dragFading)
             {
@@ -427,6 +486,15 @@ public:
                 const float bL = dly[0].read (std::max (1.f, dl - dragA + dragB)), bR = dly[1].read (std::max (1.f, dr - dragA + dragB));
                 vL += t * (bL - vL); vR += t * (bR - vR);
                 if (dragX >= 1.f) { dragA = dragB; dragFading = false; }
+            }
+            if (hickX > 0.f)
+            {
+                hickX -= 1.f / (0.025f * (float) sr);
+                const float t = 1.f - std::max (0.f, hickX);
+                const float liveL = dly[0].read (std::max (1.f, dl - hickLag)), liveR = dly[1].read (std::max (1.f, dr - hickLag));
+                vL = vL * std::cos (t * 0.5f * kPi) + liveL * std::sin (t * 0.5f * kPi);
+                vR = vR * std::cos (t * 0.5f * kPi) + liveR * std::sin (t * 0.5f * kPi);
+                if (hickX <= 0.f) { hickLag = 0.f; hickX = 0.f; }
             }
             if (xfade > 0.f)   // restart: crossfade from the lagging head back to real time
             {
@@ -483,6 +551,22 @@ public:
                 fL = bubLpL * choke; fR = bubLpR * choke;
             }
 
+            // ---------------- SVANS: mörkt pingpong-eko (punkterad åttondel). Störningarna stänker in extra.
+            if (cfg.svans > 0.001f || tailE > 1.0e-7f)
+            {
+                const float sv = clampf (cfg.svans, 0.f, 1.f);
+                const float D = std::min ((float) (tailMax - 8), 0.75f * beatSec * (float) sr);
+                const float dL = tail[0].read (D), dR = tail[1].read (D);
+                const float send = sv * (0.35f + 0.65f * evW);
+                const float fb = 0.25f + 0.5f * sv;
+                tLp[0] += tLpA * (dR - tLp[0]); tHp[0] += tHpA * (tLp[0] - tHp[0]);
+                tLp[1] += tLpA * (dL - tLp[1]); tHp[1] += tHpA * (tLp[1] - tHp[1]);
+                tail[0].push (fL * send + fb * std::tanh (tLp[0] - tHp[0]));
+                tail[1].push (fR * send + fb * std::tanh (tLp[1] - tHp[1]));
+                fL += 0.8f * sv * dL; fR += 0.8f * sv * dR;
+                tailE = tailE * 0.9995f + std::fabs (dL) + std::fabs (dR) + std::fabs (fL * send);
+            }
+
             // ---------------- SÄKERHETSVENTIL: never more than +2 dB over the input loudness
             gIn  += gdA * (0.5f * (inL * inL + inR * inR) - gIn);
             gOut += gdA * (0.5f * (fL * fL + fR * fR) - gOut);
@@ -528,6 +612,8 @@ public:
     float ventilLage() const { return uL; }
     float motorVarv() const { return speed; }
     float gainReductionDb() const { return grDb; }
+    int storningNu() const { return evLeft > 0 ? evType : -1; }   // för panelen: vilket haveri som pågår
+    float livVarde (int i) const { return livNow[(size_t) std::clamp (i, 0, kLiv - 1)]; }
 
 private:
     enum StopState { Kor, Stannar, Stilla, Startar, Kopplar };
@@ -535,6 +621,37 @@ private:
     void onStep (const Koldmedium& m)
     {
         (void) m;
+    }
+
+    // LIV: sex rattar vandrar. Nytt mål varje takt, samma mål på samma plats i en 8-takters loop
+    // (som byts var 32:a takt). Målen glider fram under ungefär ett taktslag, så det andas i stället för att hoppa.
+    static constexpr int kLiv = 6;   // hunting, ventil, förångare, ton, siktglas, oljeretur
+    void updateLiv (int n)
+    {
+        if (cfg.liv <= 0.001f && livNow[0] == 0.f && livNow[1] == 0.f && livNow[2] == 0.f && livNow[3] == 0.f && livNow[4] == 0.f && livNow[5] == 0.f) return;
+        const long bar = (long) std::floor (ppq / 4.0);
+        if (bar != livBar)
+        {
+            livBar = bar;
+            const long key = ((bar % 8) + 8) % 8 + 8 * (long) std::floor ((double) bar / 32.0);
+            Rng lr ((uint32_t) (cfg.seed * 7349u + (uint32_t) key * 2246822519u + 99u));
+            lr.next();
+            static constexpr float span[kLiv] = { 0.35f, 0.30f, 0.35f, 0.18f, 0.12f, 0.15f };
+            for (int i = 0; i < kLiv; ++i) livTgt[(size_t) i] = cfg.liv * span[i] * lr.bip();
+        }
+        const float a = 1.f - std::exp (-(float) n / (float) (60.0 / tempo * sr));
+        for (int i = 0; i < kLiv; ++i)
+        {
+            float& v = livNow[(size_t) i];
+            v += a * ((cfg.liv > 0.001f ? livTgt[(size_t) i] : 0.f) - v);
+            if (cfg.liv <= 0.001f && std::fabs (v) < 1.0e-5f) v = 0.f;
+        }
+        cfg.hunting   = clampf (cfg.hunting + livNow[0], 0.f, 1.f);
+        cfg.ventil    = clampf (cfg.ventil + livNow[1], 0.f, 1.f);
+        cfg.forangare = clampf (cfg.forangare + livNow[2], 0.f, 1.f);
+        cfg.ton       = clampf (cfg.ton + livNow[3], 0.f, 1.f);
+        cfg.siktglas  = clampf (cfg.siktglas + livNow[4], 0.f, 1.f);
+        cfg.oljeretur = clampf (cfg.oljeretur + livNow[5], 0.f, 1.f);
     }
 
     // motor speed and the lag it causes (varispeed)
@@ -598,6 +715,10 @@ private:
     float dragA = 0, dragB = 0, dragX = 0; bool dragFading = false;
     float bubW = 0, bubLpL = 0, bubLpR = 0, bubPhase = 0;
     uint32_t larm = 0;
+    // 1.1
+    std::array<Delay, 2> tail; int tailMax = 1; float tLp[2] { 0, 0 }, tHp[2] { 0, 0 }, tLpA = 0.3f, tHpA = 0.03f, tailE = 0;
+    long evS16 = -999999; int evLeft = 0, evLen = 1, evType = 0; float evDepth = 0, evSign = 1, evWNow = 0, hickLag = 0, hickX = 0;
+    long livBar = -999999; std::array<float, kLiv> livNow {}, livTgt {};
 };
 
 } // namespace lackaget

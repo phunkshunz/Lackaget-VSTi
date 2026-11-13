@@ -12,7 +12,7 @@ LackagetProcessor::LackagetProcessor()
 {
     const juce::String ids[NumSmoothed] = { pid::hunting, pid::behorighet, pid::last, pid::ventil, pid::forangare, pid::ton,
         pid::resonans, pid::kompressor, pid::siktglas, pid::oljeretur, pid::spridning, pid::pressostat, pid::mix, pid::ut,
-        pid::stopptid, pid::starttid };
+        pid::stopptid, pid::starttid, pid::liv, pid::storning, pid::svans };
     for (int i = 0; i < NumSmoothed; ++i) sm[(size_t) i].raw = apvts.getRawParameterValue (ids[i]);
     pMedium   = apvts.getRawParameterValue (pid::medium);
     pBorvarde = apvts.getRawParameterValue (pid::borvarde);
@@ -100,6 +100,7 @@ void LackagetProcessor::pullSettings (Settings& s, bool snap)
     s.forangare = v (Forangare); s.ton = v (Ton); s.resonans = v (Resonans); s.kompressor = v (Kompressor);
     s.siktglas = v (Siktglas); s.oljeretur = v (Oljeretur); s.spridning = v (Spridning); s.pressostat = v (Pressostat);
     s.mix = v (Mix); s.ut = v (Ut); s.stopptid = v (StoppTid); s.starttid = v (StartTid);
+    s.liv = v (Liv); s.storning = v (Storning); s.svans = v (Svans);
 }
 
 void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -153,6 +154,7 @@ void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     larm.store (machine.larmBits());
     tryck.store (machine.tryckL()); borvarde.store (machine.borvardeNu()); ventilLage.store (machine.ventilLage());
     motorVarv.store (machine.motorVarv()); grDb.store (machine.gainReductionDb()); nodstoppNu.store (machine.nodstoppAktiv());
+    storningNu.store (machine.storningNu());
 }
 
 // ------------------------------------------------------------------ presets and dice
@@ -170,6 +172,7 @@ void LackagetProcessor::writeSettings (const Settings& s)
     setPlain (pid::resonans, s.resonans); setPlain (pid::kompressor, s.kompressor); setPlain (pid::siktglas, s.siktglas);
     setPlain (pid::oljeretur, s.oljeretur); setPlain (pid::spridning, s.spridning);
     setPlain (pid::stopptid, s.stopptid); setPlain (pid::starttid, s.starttid); setPlain (pid::seed, (float) s.seed);
+    setPlain (pid::liv, s.liv); setPlain (pid::storning, s.storning); setPlain (pid::svans, s.svans);
 }
 
 void LackagetProcessor::applyPreset (int index)
@@ -205,6 +208,7 @@ void LackagetProcessor::randomiseSection (int section)
         case 3: setPlain (pid::forangare, r (0.1f, 0.9f)); setPlain (pid::ton, r (0.35f, 1.f)); setPlain (pid::resonans, r (0.f, 0.8f)); break;
         case 4: setPlain (pid::siktglas, r (0.f, 0.7f)); setPlain (pid::spridning, r (0.2f, 0.9f)); break;
         case 5: setPlain (pid::stopptid, r (0.2f, 1.5f)); setPlain (pid::starttid, r (0.3f, 1.8f)); break;
+        case 6: setPlain (pid::liv, r (0.2f, 0.8f)); setPlain (pid::storning, r (0.1f, 0.7f)); setPlain (pid::svans, rnd.nextFloat() < 0.4f ? 0.f : r (0.1f, 0.6f)); break;
         default: break;
     }
     currentPreset.store (-1);

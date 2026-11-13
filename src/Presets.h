@@ -1,5 +1,5 @@
 #pragma once
-// LÄCKAGET: presets. 12 driftlägen x 20 köldmedier + fabriksinställningen = 241 lägen.
+// LÄCKAGET: presets. 16 driftlägen x 20 köldmedier + fabriksinställningen = 321 lägen.
 // Varje läge räknas fram ur en mall och ett eget frö, så de är alltid exakt samma.
 #include "Lackaget.h"
 #include <string>
@@ -25,6 +25,7 @@ struct Mall
     const char* cat;
     std::vector<int> rates;
     Range hunting, beh, last, ventil, forangare, ton, resonans, kompressor, siktglas, oljeretur, spridning;
+    Range liv { .15f, .35f }, storning { .00f, .15f }, svans { .00f, .20f };   // 1.1: lite liv i alla lägen
 };
 
 inline const std::vector<Mall>& mallar()
@@ -44,6 +45,15 @@ inline const std::vector<Mall>& mallar()
         { "HÖGTRYCK",         { 3, 5 },          R{.70f,1.0f}, R{.30f,.60f}, R{.40f,.70f}, R{.30f,.60f}, R{.40f,.70f}, R{.55f,.80f}, R{.30f,.60f}, R{.40f,.70f}, R{.10f,.25f}, R{.00f,.15f}, R{.40f,.70f} },
         { "VÄRMEBÖLJA",       { 1, 6 },          R{.40f,.60f}, R{.30f,.60f}, R{.80f,1.0f}, R{.30f,.60f}, R{.30f,.60f}, R{.55f,.80f}, R{.20f,.45f}, R{.40f,.70f}, R{.10f,.30f}, R{.10f,.30f}, R{.40f,.70f} },
         { "TRANSKRITISK",     { 4, 5 },          R{.80f,1.0f}, R{.50f,.80f}, R{.50f,.80f}, R{.40f,.70f}, R{.50f,.80f}, R{.45f,.70f}, R{.40f,.70f}, R{.30f,.60f}, R{.20f,.50f}, R{.05f,.30f}, R{.50f,.90f} },
+        // 1.1: levande stök. Anläggningen lever sitt eget liv inom ramar. Sista tre: liv, störning, svans
+        { "LEVANDE",          { 1, 2 },          R{.30f,.50f}, R{.10f,.25f}, R{.30f,.50f}, R{.20f,.35f}, R{.35f,.55f}, R{.60f,.80f}, R{.25f,.45f}, R{.20f,.40f}, R{.05f,.15f}, R{.05f,.20f}, R{.40f,.70f},
+                                                 R{.55f,.85f}, R{.10f,.25f}, R{.15f,.35f} },
+        { "BUBBEL",           { 2, 5 },          R{.35f,.55f}, R{.20f,.40f}, R{.30f,.50f}, R{.20f,.40f}, R{.40f,.60f}, R{.55f,.80f}, R{.30f,.50f}, R{.20f,.40f}, R{.25f,.50f}, R{.05f,.20f}, R{.50f,.80f},
+                                                 R{.40f,.70f}, R{.40f,.65f}, R{.25f,.45f} },
+        { "SERVICEBESÖK",     { 1, 6, 0 },       R{.30f,.50f}, R{.20f,.40f}, R{.30f,.50f}, R{.25f,.45f}, R{.45f,.70f}, R{.50f,.75f}, R{.30f,.55f}, R{.15f,.35f}, R{.05f,.15f}, R{.10f,.25f}, R{.60f,.90f},
+                                                 R{.30f,.55f}, R{.25f,.45f}, R{.45f,.75f} },
+        { "SKIFTBYTE",        { 2, 4, 1 },       R{.45f,.70f}, R{.35f,.60f}, R{.40f,.60f}, R{.25f,.45f}, R{.45f,.70f}, R{.50f,.75f}, R{.35f,.60f}, R{.30f,.50f}, R{.10f,.25f}, R{.10f,.30f}, R{.40f,.70f},
+                                                 R{.70f,1.0f}, R{.55f,.85f}, R{.20f,.40f} },
     };
     return m;
 }
@@ -60,6 +70,7 @@ inline Settings fromMall (const Mall& t, int medium, uint32_t seed)
     s.siktglas = pick (t.siktglas); s.oljeretur = pick (t.oljeretur); s.spridning = pick (t.spridning);
     s.stopptid = 0.3f + 0.9f * r.uni(); s.starttid = 0.4f + 1.0f * r.uni();
     s.seed = 1 + seed % 9999;
+    s.liv = pick (t.liv); s.storning = pick (t.storning); s.svans = pick (t.svans);   // sist, så de gamla värdena inte flyttas
     return s;
 }
 

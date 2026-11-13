@@ -85,7 +85,7 @@ inline constexpr Par kOrdlista[] =
     { "Slumpa den här delen", "Randomise this part" },
     { "Slumpa regulatorn", "Randomise the controller" },
     { "Slumpa en helt ny anläggning", "Randomise a whole new plant" },
-    { "Lås upp allt i LÄCKAGET: alla rattar, 241 lägen och tärningarna", "Unlock everything in LÄCKAGET: every knob, 241 presets and the dice" },
+    { "Lås upp allt i LÄCKAGET: alla rattar, 321 lägen och tärningarna", "Unlock everything in LÄCKAGET: every knob, 321 presets and the dice" },
 
     // driftlägen (rubriker i presetlistan)
     { "FABRIKSINSTÄLLNING", "FACTORY SETTING" },
@@ -105,5 +105,21 @@ inline constexpr Par kOrdlista[] =
     { "R449A Butik", "R449A Supermarket" }, { "R513A Chiller", "R513A Chiller" }, { "R1270 Propylen", "R1270 Propylene" },
     { "R23 Kaskad", "R23 Cascade" }, { "R507A Kylrum", "R507A Cold room" }, { "R718 Vatten", "R718 Water" },
     { "R170 Etan", "R170 Ethane" },
+    // ---- 1.1
+    { "LEVANDE STÖK", "LIVING MESS" },
+    { "Lever sitt eget liv inom ramar. Samma takt låter likadant varje loop.", "Lives its own life within limits. The same bar sounds the same every loop." },
+    { "LIV", "LIFE" },
+    { "STÖRNING", "GLITCH" },
+    { "SVANS", "TAIL" },
+    { "VENTILHACK", "VALVE HICCUP" },
+    { "ISBILDNING", "ICING" },
+    { "HICKA", "STALL" },
+    { "LEVANDE", "LIVING" },
+    { "BUBBEL", "BUBBLES" },
+    { "SERVICEBESÖK", "SERVICE CALL" },
+    { "SKIFTBYTE", "SHIFT CHANGE" },
+    { "Rattarna vandrar själva inom ramar: nytt läge varje takt, i en loop på 8 takter som byts var 32:a", "The knobs wander by themselves within limits: a new position every bar, in an 8-bar loop that changes every 32 bars" },
+    { "Korta haverier i takt: ventilhack, isbildning, flashgas och hicka. Samma ställe i loopen varje varv", "Short breakdowns in time: valve hiccup, icing, flash gas and stall. Same spot in the loop every time" },
+    { "Mörkt pingpong-eko. Störningarna stänker in i det och klingar ut", "Dark ping-pong echo. The glitches splash into it and ring out" },
 };
 } // namespace sprak

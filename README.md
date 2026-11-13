@@ -13,7 +13,7 @@ Allt styrs av en medvetet felinställd regulator med dödtid. Börvärdet hoppar
 - **NÖDSTOPP / ÅTERSTART**: kompressorn varvar ner, skär ihop och startar igen (går att trigga med MIDI).
 - Tyst in = tyst ut. Allt brus i maskinen rör bara modulationen, aldrig ljudet.
 
-Status: 1.0. Fullversion (låst med licensnyckel) och gratis demo för Mac, Windows och Linux. 241 lägen.
+Status: 1.1 (13 nov): ny del LEVANDE STÖK med LIV, STÖRNING och SVANS, kompakt panel 1040 × 650. Fullversion (låst med licensnyckel) och gratis demo för Mac, Windows och Linux. 321 lägen.
 
 ![LÄCKAGET](docs/LACKAGET-panel.png)
 

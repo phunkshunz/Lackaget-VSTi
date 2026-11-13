@@ -103,19 +103,19 @@ public:
     {
         auto r = getLocalBounds();
         // ---- LCD
-        auto lcdR = r.removeFromTop (100).toFloat();
+        auto lcdR = r.removeFromTop (86).toFloat();
         g.setColour (juce::Colour (0xff0b0c0d)); g.fillRoundedRectangle (lcdR, 6.0f);
         g.setColour (line2); g.drawRoundedRectangle (lcdR.reduced (0.5f), 6.0f, 1.0f);
         auto lcd = lcdR.reduced (8.0f);
         g.setColour (lcdBg); g.fillRoundedRectangle (lcd, 4.0f);
-        auto in = lcd.reduced (12.0f, 6.0f);
+        auto in = lcd.reduced (10.0f, 3.0f);
 
         const int med = (int) proc.apvts.getRawParameterValue (pid::medium)->load();
         const auto& m = kMedier[juce::jlimit (0, kNumMedier - 1, med)];
-        auto left = in.removeFromLeft (in.getWidth() * 0.5f);
+        auto left = in.removeFromLeft (in.getWidth() * 0.42f);
         g.setColour (lcdRed);
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 34.0f, juce::Font::bold));
-        g.drawText (juce::String::fromUTF8 (m.namn), left.removeFromTop (40), juce::Justification::centredLeft);
+        g.drawText (juce::String::fromUTF8 (m.namn), left.removeFromTop (36), juce::Justification::centredLeft);
         g.setColour (lcdRed.withAlpha (0.75f));
         g.setFont (juce::FontOptions (11.5f));
         g.drawFittedText (juce::String::fromUTF8 (sprak::engelska() ? m.en : m.sv), left.toNearestInt(), juce::Justification::topLeft, 2);
@@ -128,14 +128,25 @@ public:
         {
             auto rr = right.removeFromTop (h);
             g.setColour (lcdRed.withAlpha (0.6f)); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (sprak::trU (lab), rr.removeFromLeft (70.0f), juce::Justification::centredLeft);
-            g.setColour (lcdRed); g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 17.0f, juce::Font::bold));
-            g.drawText (val, rr.removeFromLeft (100.0f), juce::Justification::centredLeft);
+            g.drawText (sprak::trU (lab), rr.removeFromLeft (64.0f), juce::Justification::centredLeft);
+            g.setColour (lcdRed); g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 16.0f, juce::Font::bold));
+            g.drawText (val, rr.removeFromLeft (90.0f), juce::Justification::centredLeft);
         };
         auto codeArea = right.removeFromRight (78.0f);
-        row ("TRYCK", juce::String (bar, 1) + " bar", 22.0f);
-        row ("BÖRVÄRDE", juce::String (spBar, 1) + " bar", 22.0f);
-        row ("MOTOR", juce::String (juce::roundToInt (proc.motorVarv.load() * 100.0f)) + " %", 22.0f);
+        row ("TRYCK", juce::String (bar, 1) + " bar", 16.0f);
+        row ("BÖRVÄRDE", juce::String (spBar, 1) + " bar", 16.0f);
+        row ("MOTOR", juce::String (juce::roundToInt (proc.motorVarv.load() * 100.0f)) + " %", 16.0f);
+        {   // STÖRNING: vilket kort haveri som pågår just nu
+            static const char* namn[4] = { "VENTILHACK", "ISBILDNING", "FLASHGAS", "HICKA" };
+            const int st = proc.storningNu.load();
+            if (st >= 0) storHold = 12, storShown = st; else if (storHold > 0) --storHold;
+            auto rr = right.removeFromTop (16.0f);
+            g.setColour (lcdRed.withAlpha (0.6f)); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.drawText (sprak::trU ("STÖRNING"), rr.removeFromLeft (64.0f), juce::Justification::centredLeft);
+            g.setColour (storHold > 0 ? lcdRed : lcdRed.withAlpha (0.35f));
+            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::bold));
+            g.drawText (storHold > 0 ? sprak::trU (namn[storShown]) : juce::String ("-"), rr, juce::Justification::centredLeft);
+        }
         // larmRod code, blinking
         const bool blink = (frame / 8) % 2 == 0;
         g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 30.0f, juce::Font::bold));
@@ -155,9 +166,9 @@ public:
         }
 
         // ---- pressure trace
-        r.removeFromTop (10);
-        auto ledArea = r.removeFromBottom (46);
-        r.removeFromBottom (8);
+        r.removeFromTop (8);
+        auto ledArea = r.removeFromBottom (42);
+        r.removeFromBottom (6);
         auto gr = r.toFloat();
         g.setColour (juce::Colour (0xff0f1011)); g.fillRoundedRectangle (gr, 5.0f);
         g.setColour (line); g.drawRoundedRectangle (gr.reduced (0.5f), 5.0f, 1.0f);
@@ -201,7 +212,7 @@ public:
 private:
     LackagetProcessor& proc;
     std::array<std::pair<float, float>, 220> trace;
-    int head = 0, frame = 0, shownLarm = -1, holdLarm = 0;
+    int head = 0, frame = 0, shownLarm = -1, holdLarm = 0, storHold = 0, storShown = 0;
     std::array<float, kNumLarm> glow {};
 };
 
@@ -237,21 +248,24 @@ public:
         g.setColour (colour); g.fillRoundedRectangle (tr, 4.0f);
         g.setColour (ground); g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
         g.drawText (sprak::trU (tag), tr, juce::Justification::centred);
-        g.setColour (muted); g.setFont (juce::FontOptions (10.5f));
-        g.drawFittedText (sprak::trU (info), infoArea, juce::Justification::centredLeft, 2);
+        g.setColour (muted); g.setFont (juce::FontOptions (9.5f));
+        g.drawFittedText (sprak::trU (info), infoArea, juce::Justification::topLeft, 3, 1.0f);
     }
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (12, 10);
+        // kompakt: flik och förklaring till vänster, rattar med värdet bredvid till höger
+        auto r = getLocalBounds().reduced (10, 8);
         r.removeFromLeft (4);
-        auto top = r.removeFromTop (26);
-        tagArea = top.removeFromLeft (176);
-        dice.setBounds (top.removeFromRight (26));
-        top.removeFromRight (8); top.removeFromLeft (12);
-        infoArea = top;
-        r.removeFromTop (6);
-        for (auto& k : knobsList) { k->setBounds (r.removeFromLeft (86).withHeight (88)); r.removeFromLeft (4); }
+        auto col = r.removeFromLeft (140);
+        tagArea = col.removeFromTop (24);
+        col.removeFromTop (4);
+        infoArea = col;
+        r.removeFromLeft (10);
+        dice.setBounds (r.removeFromRight (26).withHeight (26));
+        r.removeFromRight (6);
+        const int kh = juce::jmin (50, r.getHeight());
+        for (auto& k : knobsList) { k->sida = true; k->setBounds (r.removeFromLeft (116).withSizeKeepingCentre (116, kh)); r.removeFromLeft (2); }
         extraArea = r;
     }
 
@@ -355,6 +369,10 @@ public:
         stages[4] = std::make_unique<StagePanel> (p, "NÖDSTOPP", "Kompressorn varvar ner och skär ihop. Håll en MIDI-not, eller tryck.", larmRod, 5,
             std::vector<StagePanel::K> { { pid::stopptid.toRawUTF8(), "STOPPTID", "Hur länge kompressorn varvar ner" },
                                           { pid::starttid.toRawUTF8(), "STARTTID", "Hur länge den varvar upp igen" } });
+        stages[5] = std::make_unique<StagePanel> (p, "LEVANDE STÖK", "Lever sitt eget liv inom ramar. Samma takt låter likadant varje loop.", gron, 6,
+            std::vector<StagePanel::K> { { pid::liv.toRawUTF8(), "LIV", "Rattarna vandrar själva inom ramar: nytt läge varje takt, i en loop på 8 takter som byts var 32:a" },
+                                          { pid::storning.toRawUTF8(), "STÖRNING", "Korta haverier i takt: ventilhack, isbildning, flashgas och hicka. Samma ställe i loopen varje varv" },
+                                          { pid::svans.toRawUTF8(), "SVANS", "Mörkt pingpong-eko. Störningarna stänker in i det och klingar ut" } });
         for (auto& s : stages) addAndMakeVisible (*s);
         stages[0]->addAndMakeVisible (grMeter);
         stages[4]->addAndMakeVisible (rpmMeter);
@@ -393,9 +411,9 @@ public:
         auto b = behorighet.getBounds();
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
         g.setColour (cold);
-        g.drawText (sprak::trU ("KAT 1-TEKNIKER"), juce::Rectangle<int> (b.getX() - 96, b.getBottom() - 70, 100, 14), juce::Justification::centredRight);
+        g.drawFittedText (sprak::trU ("KAT 1-TEKNIKER"), juce::Rectangle<int> (b.getX() - 70, b.getBottom() - 74, 74, 28), juce::Justification::centredRight, 2);
         g.setColour (larmRod);
-        g.drawText (sprak::trU ("LÄRLING, FREDAG 15:30"), juce::Rectangle<int> (b.getRight() - 4, b.getBottom() - 70, 140, 14), juce::Justification::centredLeft);
+        g.drawFittedText (sprak::trU ("LÄRLING, FREDAG 15:30"), juce::Rectangle<int> (b.getRight() - 4, b.getBottom() - 74, 72, 28), juce::Justification::centredLeft, 2);
         g.setColour (muted); g.setFont (juce::FontOptions (10.5f));
         g.drawFittedText (sprak::trU ("Håll en MIDI-not på spåret = NÖDSTOPP. Släpp = ÅTERSTART."), hintArea, juce::Justification::centredLeft, 1);
     }
@@ -403,7 +421,7 @@ public:
     void resized() override
     {
         auto r = getLocalBounds();
-        auto top = r.removeFromTop (60).reduced (18, 14);
+        auto top = r.removeFromTop (56).reduced (18, 12);
         logoArea = juce::Rectangle<int> (18, 8, 380, 44);
         top.removeFromLeft (400);
         top.removeFromRight (190);   // MIX och UT
@@ -415,48 +433,51 @@ public:
         presetBox.setBounds (top.removeFromRight (LackagetProcessor::isDemo ? 170 : 240));
         top.removeFromRight (4);
         prev.setBounds (top.removeFromRight (30));
-        auto mu = getLocalBounds().removeFromTop (62).removeFromRight (196).reduced (10, 4);
+        auto mu = getLocalBounds().removeFromTop (56).removeFromRight (196).reduced (10, 2);
         ut.setBounds (mu.removeFromRight (80));
         mix.setBounds (mu.removeFromRight (80));
 
-        r.reduce (16, 0);
-        r.removeFromBottom (14);
-        r.removeFromTop (8);
-        auto left = r.removeFromLeft (540);
-        r.removeFromLeft (14);
+        r.reduce (14, 0);
+        r.removeFromBottom (12);
+        r.removeFromTop (4);
+        auto left = r.removeFromLeft (430);
+        r.removeFromLeft (12);
 
-        viewArea = left.removeFromTop (330);
+        viewArea = left.removeFromTop (262);
         view.setBounds (viewArea.reduced (12, 10).withTrimmedTop (24));
-        left.removeFromTop (10);
+        left.removeFromTop (8);
         regArea = left;
         {
             auto a = regArea.reduced (14, 10);
             auto head = a.removeFromTop (20);
             regDice.setBounds (head.removeFromRight (26).withHeight (24));
-            a.removeFromTop (22);
+            a.removeFromTop (16);
             auto row = a.removeFromTop (26);
-            mediumBox.setBounds (row.removeFromLeft (200));
-            row.removeFromLeft (14);
-            rateBox.setBounds (row.removeFromLeft (100));
-            a.removeFromTop (14);
-            auto knobs = a.removeFromTop (190);
-            behorighet.setBounds (knobs.withSizeKeepingCentre (170, 190).withX (knobs.getX() + 120));
-            hunting.setBounds (juce::Rectangle<int> (behorighet.getRight() + 140, knobs.getY() + 10, 86, 88));
-            last.setBounds (juce::Rectangle<int> (behorighet.getRight() + 140, knobs.getY() + 102, 86, 88));
-            hintArea = a.removeFromBottom (20);
+            mediumBox.setBounds (row.removeFromLeft (190));
+            row.removeFromLeft (12);
+            rateBox.setBounds (row.removeFromLeft (96));
+            hintArea = a.removeFromBottom (18);
+            a.removeFromTop (6);
+            auto knobs = a;
+            const int bh = juce::jmin (170, knobs.getHeight());
+            behorighet.setBounds (knobs.withSizeKeepingCentre (bh - 30, bh - 10).withX (knobs.getX() + 70));
+            hunting.sida = last.sida = true;
+            const int sx = knobs.getRight() - 112;
+            hunting.setBounds (juce::Rectangle<int> (sx, knobs.getCentreY() - 58, 112, 52));
+            last.setBounds (juce::Rectangle<int> (sx, knobs.getCentreY() + 6, 112, 52));
         }
 
-        const int h = (r.getHeight() - 4 * 12) / 5;
-        for (int i = 0; i < 5; ++i) { stages[(size_t) i]->setBounds (r.removeFromTop (h)); r.removeFromTop (12); }
+        const int h = (r.getHeight() - 5 * 8) / 6;
+        for (int i : { 5, 0, 1, 2, 3, 4 }) { stages[(size_t) i]->setBounds (r.removeFromTop (h)); r.removeFromTop (8); }
         {
             auto e = stages[0]->extraArea;
-            grMeter.setBounds (e.removeFromRight (40).withTrimmedTop (2).withHeight (88));
+            grMeter.setBounds (e.removeFromRight (34).withSizeKeepingCentre (34, e.getHeight()));
         }
         {
             auto e = stages[4]->extraArea;
-            stopBtn.setBounds (e.removeFromRight (96).withSizeKeepingCentre (86, 86));
-            e.removeFromRight (16);
-            rpmMeter.setBounds (e.removeFromRight (40).withTrimmedTop (2).withHeight (88));
+            stopBtn.setBounds (e.removeFromRight (72).withSizeKeepingCentre (68, 68));
+            e.removeFromRight (8);
+            rpmMeter.setBounds (e.removeFromRight (34).withSizeKeepingCentre (34, e.getHeight()));
         }
         about->setBounds (getLocalBounds());
     }
@@ -530,7 +551,7 @@ private:
         }
         allt.setVisible (false);
         buyBtn.setButtonText (sprak::trU ("KÖP FULLVERSION"));
-        buyBtn.setTooltip (sprak::trU ("Lås upp allt i LÄCKAGET: alla rattar, 241 lägen och tärningarna"));
+        buyBtn.setTooltip (sprak::trU ("Lås upp allt i LÄCKAGET: alla rattar, 321 lägen och tärningarna"));
         buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
         buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
         buyBtn.onClick = [] { juce::URL (licens::kKopUrl).launchInDefaultBrowser(); };
@@ -571,7 +592,7 @@ private:
     DiceButton allt { sprak::trU ("Slumpa en helt ny anläggning"), "ALLT" };
     DiceButton regDice { sprak::trU ("Slumpa regulatorn") };
     Knob mix, ut, behorighet, hunting, last;
-    std::array<std::unique_ptr<StagePanel>, 5> stages;
+    std::array<std::unique_ptr<StagePanel>, 6> stages;
     Meter grMeter { "GR", sodium }, rpmMeter { "MOTOR", larmRod };
     NodstoppButton stopBtn;
     std::unique_ptr<ButtonAtt> stopAtt;

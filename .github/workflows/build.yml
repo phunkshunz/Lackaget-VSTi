@@ -19,6 +19,8 @@ jobs:
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc tests/core_test.cpp -o core_test
           ./core_test
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isrc -Itests tests/liv_test.cpp -o liv_test
+          ./liv_test
 
       - name: Rendera demo
         run: |

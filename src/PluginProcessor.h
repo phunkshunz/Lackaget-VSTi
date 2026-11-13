@@ -54,6 +54,7 @@ public:
     // till panelen (läses från GUI-tråden)
     std::atomic<uint32_t> larm { 0 };
     std::atomic<float> tryck { 0.f }, borvarde { 0.f }, ventilLage { 0.f }, motorVarv { 1.f }, grDb { 0.f };
+    std::atomic<int> storningNu { -1 };
     std::atomic<bool> nodstoppNu { false };
 
     lackaget::Lackaget& engine() { return machine; }
@@ -72,7 +73,7 @@ private:
 
     struct Smoothed { std::atomic<float>* raw = nullptr; juce::LinearSmoothedValue<float> v; };
     enum { Hunting, Behorighet, Last, Ventil, Forangare, Ton, Resonans, Kompressor, Siktglas, Oljeretur, Spridning,
-           Pressostat, Mix, Ut, StoppTid, StartTid, NumSmoothed };
+           Pressostat, Mix, Ut, StoppTid, StartTid, Liv, Storning, Svans, NumSmoothed };
     std::array<Smoothed, NumSmoothed> sm;
     std::atomic<float> *pMedium = nullptr, *pBorvarde = nullptr, *pNodstopp = nullptr, *pSeed = nullptr;
 

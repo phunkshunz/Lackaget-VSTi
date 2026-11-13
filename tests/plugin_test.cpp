@@ -187,7 +187,7 @@ int main()
             worst = std::max ({ worst, peak (o.L), peak (o.R) });
         }
         std::printf ("LÄGEN    %d presets in %d categories: finite %s, highest peak %.2f\n", n, (int) presetCats().size(), ok ? "yes" : "NO", worst);
-        CHECK (n == 241, "expected 241 presets");
+        CHECK (n == 321, "expected 321 presets");
         CHECK (ok, "a preset broke");
         CHECK (worst <= 0.95, "a preset went over the ceiling");
         p.randomiseAll(); CHECK (p.currentPreset.load() == -1, "ALLT did not leave the preset");

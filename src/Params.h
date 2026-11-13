@@ -8,7 +8,7 @@ inline const juce::String medium = "medium", borvarde = "borvarde", hunting = "h
     last = "last", ventil = "ventil", forangare = "forangare", ton = "ton", resonans = "resonans",
     kompressor = "kompressor", siktglas = "siktglas", oljeretur = "oljeretur", spridning = "spridning",
     pressostat = "pressostat", mix = "mix", ut = "ut", stopptid = "stopptid", starttid = "starttid",
-    nodstopp = "nodstopp", seed = "seed";
+    nodstopp = "nodstopp", seed = "seed", liv = "liv", storning = "storning", svans = "svans";
 }
 
 namespace lackaget {
@@ -47,6 +47,9 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterFloat> (ParameterID { pid::starttid, 1 }, String::fromUTF8 (u8"STARTTID"),
            NormalisableRange<float> (0.05f, 2.f, 0.01f, 0.6f), d.starttid, AudioParameterFloatAttributes().withLabel ("s")));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::nodstopp, 1 }, String::fromUTF8 (u8"NÖDSTOPP"), false));
+    knob (pid::liv,        u8"LIV",            d.liv);
+    knob (pid::storning,   u8"STÖRNING",       d.storning);
+    knob (pid::svans,      u8"SVANS",          d.svans);
     l.add (std::make_unique<AudioParameterInt> (ParameterID { pid::seed, 1 }, String::fromUTF8 (u8"SERIENUMMER"), 1, 9999, 1));
     return l;
 }
