@@ -36,8 +36,8 @@
   <div class="lang"><button id="bsv" class="on" onclick="lang(false)">SV</button> <button id="ben" onclick="lang(true)">EN</button></div>
 </header>
 
-<p class="sv">En effekt byggd som en kylanläggning som håller på att gå sönder. Ljudet går genom en kylkrets som styrs av en regulator som aldrig riktigt hittar rätt, men den pendlar alltid i takt med musiken. Okontrollerat, men under kontroll.</p>
-<p class="en">An effect built like a refrigeration plant on the edge of failure. Your sound runs through a refrigeration circuit driven by a controller that never quite finds its setpoint, but it always hunts in time with the music. Out of control, but under control.</p>
+<p class="sv">Tre euklidiska ringar som sakta glider runt. Slagen halkar av rutnätet lite i taget och hittar hem igen efter några takter. Varje ring styr en sak i ljudet: volym, panorering, smuts eller eko. Okontrollerat, men under kontroll.</p>
+<p class="en">Three euclidean rings that slowly slide around. The hits slip off the grid a little at a time and find their way home after a few bars. Each ring controls one thing in your sound: volume, panning, dirt or echo. Out of control, but under control.</p>
 
 <img src="LACKAGET-panel.png" alt="LÄCKAGET">
 
@@ -55,65 +55,57 @@
 </div>
 
 <h2 class="sv">Snabbstart</h2><h2 class="en">Quick start</h2>
-<div class="card tip">
-<p class="sv">Lägg LÄCKAGET på en trumloop eller en hel mix. Bläddra bland lägena med <b>&lt;</b> och <b>&gt;</b>, eller tryck <b>ALLT</b> för en ny anläggning. Vrid sedan <b>BEHÖRIGHET</b>: åt vänster blir det stabilt och rent, åt höger tar lärlingen över.</p>
-<p class="en">Put LÄCKAGET on a drum loop or a whole mix. Browse presets with <b>&lt;</b> and <b>&gt;</b>, or press <b>ALL</b> for a new plant. Then turn <b>CERTIFICATION</b>: to the left it is stable and clean, to the right the apprentice takes over.</p>
+<div class="card">
+<p class="sv">1. Lägg LÄCKAGET på ett spår med ett ackord, en pad, en loop eller hela trummorna.<br>2. Bläddra i lägena med <b>&lt;</b> och <b>&gt;</b>, eller tryck <b>ALLT</b>.<br>3. Vrid <b>SLIR</b> på en ring och lyssna på hur slagen glider.<br>4. Tryck <b>LÅS</b> (eller håll en MIDI-not) när allt ska tillbaka på rutnätet, till exempel i ett drop.</p>
+<p class="en">1. Put LÄCKAGET on a track with a chord, a pad, a loop or the whole drum bus.<br>2. Browse the presets with <b>&lt;</b> and <b>&gt;</b>, or press <b>ALL</b>.<br>3. Turn <b>SLIP</b> on a ring and listen to the hits slide.<br>4. Press <b>LOCK</b> (or hold a MIDI note) when everything should snap back to the grid, for example in a drop.</p>
 </div>
 
-<h2 class="sv">Regulatorn</h2><h2 class="en">The controller</h2>
-<div class="card"><table>
-<tr><td><span class="sv">KÖLDMEDIUM</span><span class="en">REFRIGERANT</span></td><td class="sv">20 medier med egen karaktär: R744 (CO₂) är snabb och nervös, R717 (ammoniak) brutal, R718 (vatten) seg och djup, R407C driver hela tiden (glid), propan och etan får plötsliga tryckspikar.</td><td class="en">20 refrigerants with their own character: R744 (CO₂) is fast and nervous, R717 (ammonia) brutal, R718 (water) slow and deep, R407C keeps drifting (glide), propane and ethane get sudden pressure spikes.</td></tr>
-<tr><td><span class="sv">BÖRVÄRDE</span><span class="en">SETPOINT</span></td><td class="sv">Hur ofta börvärdet hoppar: 1/2 till 1/32, trioler och punkterat. Pendlingen landar alltid i takten.</td><td class="en">How often the setpoint jumps: 1/2 to 1/32, triplets and dotted. The hunting always lands in time.</td></tr>
-<tr><td><span class="sv">BEHÖRIGHET</span><span class="en">CERTIFICATION</span></td><td class="sv">Den stora ratten. Från kat 1-tekniker (stabilt) till lärling, fredag 15:30 (allt går sönder).</td><td class="en">The big knob. From certified tech (stable) to apprentice, Friday 3:30 PM (everything breaks).</td></tr>
-<tr><td>HUNTING</td><td class="sv">Hur mycket regulatorn överkompenserar och pendlar.</td><td class="en">How much the controller overshoots and hunts.</td></tr>
-<tr><td><span class="sv">VÄRMELAST</span><span class="en">HEAT LOAD</span></td><td class="sv">Låten själv stör. Mycket ljud in: anläggningen tappar greppet. I breaket lugnar den sig.</td><td class="en">The track itself disturbs it. Lots of sound in: the plant loses its grip. In the break it calms down.</td></tr>
-</table></div>
-
-<h2 class="sv">Kylkretsen</h2><h2 class="en">The circuit</h2>
-<div class="card"><table>
-<tr><td><span class="sv">KOMPRESSOR</span><span class="en">COMPRESSOR</span></td><td class="sv">Mättnad och värme. Nivån hålls automatiskt.</td><td class="en">Saturation and heat. The level is kept automatically.</td></tr>
-<tr><td>PRESSOSTAT</td><td class="sv">Taket. En limiter med förhandskoll som aldrig klipper hårt.</td><td class="en">The ceiling. A look-ahead limiter that never clips hard.</td></tr>
-<tr><td><span class="sv">VENTIL</span><span class="en">VALVE</span></td><td class="sv">Svaj i tonhöjd med trycket.</td><td class="en">Pitch wobble with the pressure.</td></tr>
-<tr><td><span class="sv">OLJERETUR</span><span class="en">OIL RETURN</span></td><td class="sv">Offbeat-16-delarna kommer upp till 28 ms sent. Ett slappt sväng direkt på ljudet.</td><td class="en">Offbeat 16ths land up to 28 ms late. A lazy swing right on the audio.</td></tr>
-<tr><td><span class="sv">FÖRÅNGARE, TON, RESONANS</span><span class="en">EVAPORATOR, TONE, RESONANCE</span></td><td class="sv">Filtret som följer ventilen, så ljudet andas i takt. Hög resonans sänks automatiskt.</td><td class="en">The filter follows the valve, so the sound breathes in time. High resonance is turned down automatically.</td></tr>
-<tr><td><span class="sv">SIKTGLAS</span><span class="en">SIGHT GLASS</span></td><td class="sv">Bubblor av flashgas: korta gurgel som mörknar och stryper ljudet.</td><td class="en">Flash-gas bubbles: short gurgles that darken and choke the sound.</td></tr>
-<tr><td><span class="sv">SPRIDNING</span><span class="en">SPREAD</span></td><td class="sv">Vänster och höger pendlar olika: bredare stereo.</td><td class="en">Left and right hunt differently: wider stereo.</td></tr>
-</table></div>
-
-<h2 class="sv">Levande stök</h2><h2 class="en">Living mess</h2>
-<div class="card"><p class="sv">Nytt i 1.1. Anläggningen lever sitt eget liv, men inom ramar: det bubblar och händer saker, utan att bli kaos. Samma takt låter likadant varje varv i loopen, så det går att bygga en låt på det. Allt på 0 = exakt som 1.0.</p>
-<p class="en">New in 1.1. The plant lives its own life, within limits: it bubbles and things happen, without turning into chaos. The same bar sounds the same every time round the loop, so you can build a track on it. All at 0 = exactly like 1.0.</p>
+<h2 class="sv">Ringarna</h2><h2 class="en">The rings</h2>
+<div class="card">
 <table>
-<tr><td>LIV</td><td class="sv">Rattarna vandrar själva: nytt läge varje takt, i en loop på 8 takter som byts var 32:a takt.</td><td class="en">LIFE: the knobs wander by themselves: a new position every bar, in an 8-bar loop that changes every 32 bars.</td></tr>
-<tr><td><span class="sv">STÖRNING</span><span class="en">GLITCH</span></td><td class="sv">Korta haverier i takt, helst mellan slagen: VENTILHACK (tonen dyker), ISBILDNING (filtret fryser igen), FLASHGAS (bubblor) och HICKA (motorn tappar varv). Syns i displayen.</td><td class="en">Short breakdowns in time, mostly between the beats: VALVE HICCUP (pitch dips), ICING (the filter freezes shut), FLASH GAS (bubbles) and STALL (the motor loses speed). Shown in the display.</td></tr>
-<tr><td><span class="sv">SVANS</span><span class="en">TAIL</span></td><td class="sv">Mörkt pingpong-eko. Störningarna stänker in i det och klingar ut.</td><td class="en">Dark ping-pong echo. The glitches splash into it and ring out.</td></tr>
-</table></div>
-
-<h2 class="sv">Nödstopp</h2><h2 class="en">Emergency stop</h2>
-<div class="card warn">
-<p class="sv">Tryck på den röda knappen, eller håll en MIDI-not på spåret. Kompressorn varvar ner, tonen dyker och skär ihop i en metallisk kollaps. Släpp, så varvar den upp igen och kopplar tillbaka exakt i takt. <b>STOPPTID</b> och <b>STARTTID</b> styr hur länge det tar.</p>
-<p class="en">Press the red button, or hold a MIDI note on the track. The compressor winds down, the pitch dives and seizes in a metallic collapse. Release and it spins back up and locks back exactly in time. <b>STOP TIME</b> and <b>START TIME</b> set how long it takes.</p>
+<tr><td>MÅL / TARGET</td><td class="sv">Vad ringen styr. <b>VOLYM</b> öppnar och stänger ljudet (gate). <b>PAN</b> slänger ljudet åt sidorna. <b>SMUTS</b> mättar på slagen. <b>EKO</b> skickar slagen till ett pingpong-eko.</td><td class="en">What the ring controls. <b>VOLUME</b> opens and closes the sound (gate). <b>PAN</b> throws the sound to the sides. <b>DIRT</b> saturates on the hits. <b>ECHO</b> sends the hits into a ping-pong echo.</td></tr>
+<tr><td>TAKT / RATE</td><td class="sv">Hur långt ett steg är, från 1/32 till 1/4, med trioler.</td><td class="en">How long one step is, from 1/32 to 1/4, with triplets.</td></tr>
+<tr><td>STEG / STEPS</td><td class="sv">Hur många steg ringen har (2 till 32). Olika längd på ringarna ger polyrytmer.</td><td class="en">How many steps the ring has (2 to 32). Different lengths give polyrhythms.</td></tr>
+<tr><td>SLAG / HITS</td><td class="sv">Hur många slag som sprids ut så jämnt som möjligt.</td><td class="en">How many hits are spread out as evenly as possible.</td></tr>
+<tr><td>VRID / ROTATE</td><td class="sv">Var första slaget hamnar.</td><td class="en">Where the first hit lands.</td></tr>
+<tr><td>DJUP / DEPTH</td><td class="sv">Hur mycket ringen påverkar ljudet.</td><td class="en">How much the ring affects the sound.</td></tr>
+<tr><td>SLIR / SLIP</td><td class="sv">Hur fort ringen glider, och åt vilket håll. Mitten = står still. Små värden glider väldigt långsamt.</td><td class="en">How fast the ring slides, and in which direction. Centre = still. Small values slide very slowly.</td></tr>
+<tr><td>DRAG</td><td class="sv">Vartannat steg släpar (höger) eller rusar (vänster).</td><td class="en">Every other step drags (right) or rushes (left).</td></tr>
+<tr><td>KANT / EDGE</td><td class="sv">Mjuk eller hård start på varje slag.</td><td class="en">Soft or hard start on each hit.</td></tr>
+<tr><td>SVANS / TAIL</td><td class="sv">Hur länge varje slag ringer ut.</td><td class="en">How long each hit rings out.</td></tr>
+</table>
 </div>
 
-<h2 class="sv">Larmen</h2><h2 class="en">Alarms</h2>
-<div class="card"><table>
-<tr><td>A1 / A2</td><td class="sv">Högtryck och lågtryck: trycket har lämnat sitt band.</td><td class="en">High and low pressure: the pressure has left its band.</td></tr>
-<tr><td>A3</td><td class="sv">Pressostaten tar i hårt.</td><td class="en">The pressostat is working hard.</td></tr>
-<tr><td>A12</td><td class="sv">Flashgas: en bubbla passerar siktglaset.</td><td class="en">Flash gas: a bubble passes the sight glass.</td></tr>
-<tr><td>A17</td><td class="sv">Pendling: regulatorn skjuter över börvärdet.</td><td class="en">Hunting: the controller overshoots the setpoint.</td></tr>
-<tr><td>A30</td><td class="sv">Brandrisk: brännbart medium fick en tryckspik.</td><td class="en">Fire risk: a flammable refrigerant got a pressure spike.</td></tr>
-<tr><td>A99</td><td class="sv">Nödstopp.</td><td class="en">Emergency stop.</td></tr>
-</table></div>
+<h2 class="sv">Glid</h2><h2 class="en">Slide</h2>
+<div class="card">
+<table>
+<tr><td>GREPP / GRIP</td><td class="sv">Rutnätet drar i slagen. Högt grepp: slagen stannar på rutan en stund och slinker sedan snabbt vidare.</td><td class="en">The grid pulls on the hits. High grip: the hits stay on the grid for a while, then quickly slip on.</td></tr>
+<tr><td>ACCENT</td><td class="sv">Hur mycket starkare accentslagen är.</td><td class="en">How much stronger the accent hits are.</td></tr>
+<tr><td>MÖNSTER / PATTERN</td><td class="sv">Hur många accenter på 16 steg. Accenterna vrider sig ett steg varannan takt.</td><td class="en">How many accents in 16 steps. The accents rotate one step every other bar.</td></tr>
+<tr><td>STÖK / MESS</td><td class="sv">Slag som hoppas över och små timingfel. Samma ställe i takten låter likadant varje varv.</td><td class="en">Skipped hits and small timing errors. The same spot in the bar sounds the same every time.</td></tr>
+<tr><td>EKO / ECHO</td><td class="sv">Längd och nivå på pingpong-ekot (3/16) som EKO-ringarna skickar till.</td><td class="en">Length and level of the 3/16 ping-pong echo the ECHO rings send to.</td></tr>
+<tr><td>SERIENUMMER / SERIAL NO.</td><td class="sv">Vilket STÖK-mönster. Byt för ett nytt mönster med samma känsla.</td><td class="en">Which MESS pattern. Change it for a new pattern with the same feel.</td></tr>
+<tr><td>LÅS / LOCK</td><td class="sv">Alla ringar tillbaka till rutnätet direkt. En hållen MIDI-not på spåret gör samma sak. Släpp så slirar de igen.</td><td class="en">All rings back on the grid at once. A held MIDI note on the track does the same. Release and they slip again.</td></tr>
+</table>
+</div>
+
+<h2 class="sv">Skärmen</h2><h2 class="en">The display</h2>
+<div class="card tip">
+<p class="sv"><b>RINGARNA</b>: strecken är rutnätet och prickarna är slagen. När SLIR är på ser du prickarna glida mellan strecken. Siffrorna i mitten visar hur långt från rutnätet varje ring är just nu. <b>SPÅRET</b>: en takt per ring. Grå streck är där slagen hade legat på rutnätet, färgade streck är där de ligger nu.</p>
+<p class="en"><b>THE RINGS</b>: the ticks are the grid and the dots are the hits. With SLIP on you see the dots slide between the ticks. The numbers in the middle show how far each ring is from the grid right now. <b>THE TRACK</b>: one bar per ring. Grey marks are where the hits would be on the grid, coloured marks are where they are now.</p>
+</div>
 
 <h2 class="sv">Säkerhet</h2><h2 class="en">Safety</h2>
 <div class="card tip">
-<p class="sv">Hur du än vrider kan LÄCKAGET inte smälla: säkerhetsventilen håller ljudet högst 2 dB över det som går in, svaj och filter har fartgränser, och pressostaten tar topparna. Tyst in ger alltid tyst ut.</p>
-<p class="en">However you turn it, LÄCKAGET cannot blow up: the safety valve keeps the sound at most 2 dB over what comes in, wobble and filter have speed limits, and the pressostat catches the peaks. Silence in always gives silence out.</p>
+<p class="sv">Hur du än vrider kan LÄCKAGET inte smälla: ett mjukt tak tar topparna och smutsen har automatisk nivå. Tyst in ger alltid tyst ut.</p>
+<p class="en">However you turn it, LÄCKAGET cannot blow up: a soft ceiling catches the peaks and the dirt has automatic level. Silence in always gives silence out.</p>
 </div>
 
-<h2>321 <span class="sv">lägen</span><span class="en">presets</span></h2>
-<p class="sv">16 driftlägen gånger 20 köldmedier, plus fabriksinställningen: SERVICE, NATTSKIFT, DUBTECHNO, SLÄP, FILTERHAVERI, FLASHGAS, KOMPRESSORHAVERI, LÄRLING, ISBILDNING, HÖGTRYCK, VÄRMEBÖLJA, TRANSKRITISK och nya LEVANDE, BUBBEL, SERVICEBESÖK och SKIFTBYTE. Tärningarna slumpar en del i taget, och <b>ALLT</b> slumpar en hel anläggning.</p>
-<p class="en">16 operating modes times 20 refrigerants, plus the factory setting: SERVICE, NIGHT SHIFT, DUBTECHNO, DRAG, FILTER FAILURE, FLASH GAS, COMPRESSOR FAILURE, APPRENTICE, ICING, HIGH PRESSURE, HEAT WAVE, TRANSCRITICAL and the new LIVING, BUBBLES, SERVICE CALL and SHIFT CHANGE. The dice randomise one part at a time, and <b>ALL</b> randomises a whole plant.</p>
+<h2>121 <span class="sv">lägen</span><span class="en">presets</span></h2>
+<p class="sv">12 lägen gånger 10 underlag, plus fabriksinställningen: GRUNDGATE, DUBGATE, HALKA, BLANKIS, POLYRYTM, TRIOLER, STAMNING, SMUTSIG, EKOKAMMARE, PINGPONG, STÖKIGT och MINIMAL. Tärningen på varje ring slumpar ringen (MÅL behålls), tärningen i GLID slumpar glidet och <b>ALLT</b> slumpar allt.</p>
+<p class="en">12 modes times 10 surfaces, plus the factory setting: BASIC GATE, DUB GATE, SKID, BLACK ICE, POLYRHYTHM, TRIPLETS, STUTTER, DIRTY, ECHO CHAMBER, PING-PONG, MESSY and MINIMAL. The die on each ring randomises that ring (the target is kept), the die in SLIDE randomises the slide and <b>ALL</b> randomises everything.</p>
+<p class="sv">LÄCKAGET 2 ersätter version 1 (den trasiga kylanläggningen). Låtar sparade med version 1 öppnas med standardläget.</p>
+<p class="en">LÄCKAGET 2 replaces version 1 (the broken refrigeration plant). Songs saved with version 1 open with the default setting.</p>
 
 <p class="sub" style="margin-top:48px">payhip.com/MASKINHALLEN · phunkshunz.github.io/maskinhallen</p>
 </div>

@@ -9,6 +9,20 @@ using ButtonAtt = juce::AudioProcessorValueTreeState::ButtonAttachment;
 
 namespace
 {
+constexpr float kTau = juce::MathConstants<float>::twoPi;
+
+juce::Colour ringFarg (int i)
+{
+    static const juce::Colour c[] = { sodium, cold, concrete };
+    return c[(size_t) juce::jlimit (0, 2, i)];
+}
+
+const char* ringNamn (int i)
+{
+    static const char* n[] = { "RING A", "RING B", "RING C" };
+    return n[juce::jlimit (0, 2, i)];
+}
+
 //==============================================================================
 class DiceButton : public juce::Button
 {
@@ -40,202 +54,262 @@ public:
 };
 
 //==============================================================================
-// Den stora röda nödstoppsknappen (svamp i gul ring). Klick = stopp, klick igen = start.
-class NodstoppButton : public juce::Button
+// LÅS: stor skylt. Orange när ringarna är låsta till rutnätet.
+class LasButton : public juce::Button
 {
 public:
-    NodstoppButton() : juce::Button ("nodstopp") { setClickingTogglesState (true); }
-    bool lit = false;   // maskinen står still (även via MIDI)
+    LasButton() : juce::Button ("las") { setClickingTogglesState (true); }
+    float lit = 0.f;   // hur låst det är just nu (även via MIDI)
     void paintButton (juce::Graphics& g, bool over, bool down) override
     {
-        auto r = getLocalBounds().toFloat();
-        const float s = juce::jmin (r.getWidth(), r.getHeight());
-        auto c = juce::Rectangle<float> (s, s).withCentre (r.getCentre());
-        g.setColour (yellow); g.fillEllipse (c);
-        g.setColour (ground.withAlpha (0.7f)); g.drawEllipse (c.reduced (1.0f), 1.5f);
-        auto m = c.reduced (s * (down ? 0.2f : 0.16f));
-        juce::ColourGradient grad (larmRod.brighter (lit ? 0.5f : (over ? 0.2f : 0.0f)), m.getCentreX(), m.getY(),
-                                   larmRodDk, m.getCentreX(), m.getBottom(), false);
-        g.setGradientFill (grad); g.fillEllipse (m);
-        if (lit) { g.setColour (larmRod.withAlpha (0.35f)); g.drawEllipse (c.expanded (2.0f), 3.0f); }
-        g.setColour (juce::Colours::white.withAlpha (0.92f));
-        g.setFont (juce::FontOptions (s * 0.13f, juce::Font::bold));
-        g.drawText (lit ? sprak::trU ("START") : sprak::trU ("STOPP"), m, juce::Justification::centred);
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        const auto bg = raised.interpolatedWith (sodium, lit);
+        g.setColour (down ? bg.brighter (0.15f) : (over ? bg.brighter (0.06f) : bg));
+        g.fillRoundedRectangle (r, 6.0f);
+        g.setColour (lit > 0.5f ? sodium.brighter (0.3f) : (over ? sodium : line2));
+        g.drawRoundedRectangle (r, 6.0f, 1.2f);
+        // hänglås
+        auto ic = r.removeFromLeft (r.getHeight()).reduced (r.getHeight() * 0.26f);
+        const auto fg = lit > 0.5f ? ground : ArmColours::text;
+        g.setColour (fg);
+        auto body = ic.withTrimmedTop (ic.getHeight() * 0.42f);
+        g.fillRoundedRectangle (body, 2.0f);
+        juce::Path sh;
+        const float open = lit > 0.5f ? 0.f : ic.getWidth() * 0.22f;
+        sh.addCentredArc (body.getCentreX() + open, body.getY(), body.getWidth() * 0.32f, ic.getHeight() * 0.32f, 0.f,
+                          -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+        g.strokePath (sh, juce::PathStrokeType (2.0f));
+        g.setFont (juce::FontOptions (18.0f, juce::Font::bold));
+        g.drawText (sprak::trU (lit > 0.5f ? "LÅST" : "LÅS"), r.withTrimmedRight (8.0f), juce::Justification::centred);
     }
 };
 
 //==============================================================================
-// Larmen, i samma ordning som lampraden
-struct LarmInfo { uint32_t bit; const char* kod; const char* namn; };
-const LarmInfo kLarm[] = {
-    { LarmHogtryck,   "A1",  "HÖGTRYCK" },
-    { LarmLagtryck,   "A2",  "LÅGTRYCK" },
-    { LarmPressostat, "A3",  "PRESSOSTAT" },
-    { LarmFlashgas,   "A12", "FLASHGAS" },
-    { LarmPendling,   "A17", "PENDLING" },
-    { LarmBrand,      "A30", "BRANDRISK" },
-    { LarmNodstopp,   "A99", "NÖDSTOPP" },
+// Läser ringens inställningar direkt ur parametrarna (för ritningen)
+struct RingLas
+{
+    int steg = 16, slag = 4, takt = 2; float drag = 0;
+    static RingLas from (LackagetProcessor& p, int r)
+    {
+        auto v = [&] (const char* n) { return p.apvts.getRawParameterValue (pid::ring (r, n))->load(); };
+        RingLas x;
+        x.steg = juce::jlimit (1, kMaxSteg, (int) v ("steg"));
+        x.slag = juce::jlimit (0, x.steg, (int) v ("slag"));
+        x.takt = juce::jlimit (0, kNumTakt - 1, (int) v ("takt"));
+        x.drag = v ("drag");
+        return x;
+    }
+    // samma förskjutning som motorn (DRAG och STÖK)
+    float off (long long k, int ring, uint32_t seed, float stok) const
+    {
+        float o = (k & 1) ? drag * 0.45f : 0.f;
+        o += (hashF (seed, (uint32_t) ring * 7 + 1, (uint32_t) (k & 0xffffffff)) - 0.5f) * stok * 0.35f;
+        return o;
+    }
 };
-constexpr int kNumLarm = (int) (sizeof (kLarm) / sizeof (kLarm[0]));
 
 //==============================================================================
-// ANLÄGGNINGEN: Danfoss-displayen, tryckkurvan och lampraden.
-class AnlaggningView : public juce::Component
+// RINGARNA: tre ringar som snurrar. Strecken är rutnätet, prickarna är slagen.
+class RingView : public juce::Component
 {
 public:
-    explicit AnlaggningView (LackagetProcessor& p) : proc (p) { trace.fill ({ 0.f, 0.f }); }
-
-    void tick()
-    {
-        const float y = proc.tryck.load(), r = proc.borvarde.load();
-        trace[(size_t) head] = { y, r };
-        head = (head + 1) % (int) trace.size();
-        const uint32_t l = proc.larm.load();
-        for (int i = 0; i < kNumLarm; ++i)
-            glow[(size_t) i] = (l & kLarm[i].bit) ? 1.0f : glow[(size_t) i] * 0.88f;
-        if (l != 0) { for (int i = kNumLarm - 1; i >= 0; --i) if (l & kLarm[i].bit) { shownLarm = i; holdLarm = 45; break; } }
-        else if (holdLarm > 0) --holdLarm; else shownLarm = -1;
-        ++frame;
-        repaint();
-    }
+    explicit RingView (LackagetProcessor& p) : proc (p) {}
+    void tick() { ++frame; repaint(); }
 
     void paint (juce::Graphics& g) override
     {
-        auto r = getLocalBounds();
-        // ---- LCD
-        auto lcdR = r.removeFromTop (86).toFloat();
-        g.setColour (juce::Colour (0xff0b0c0d)); g.fillRoundedRectangle (lcdR, 6.0f);
-        g.setColour (line2); g.drawRoundedRectangle (lcdR.reduced (0.5f), 6.0f, 1.0f);
-        auto lcd = lcdR.reduced (8.0f);
-        g.setColour (lcdBg); g.fillRoundedRectangle (lcd, 4.0f);
-        auto in = lcd.reduced (10.0f, 3.0f);
+        auto b = getLocalBounds().toFloat();
+        const auto c = b.getCentre();
+        const float rMax = juce::jmin (b.getWidth(), b.getHeight()) * 0.5f - 6.0f;
+        const uint32_t seed = (uint32_t) proc.apvts.getRawParameterValue (pid::seed)->load();
+        const float stok = proc.apvts.getRawParameterValue (pid::stok)->load();
+        const float lock = proc.lockNu.load();
+        const double ppq = proc.ppqNu.load();
 
-        const int med = (int) proc.apvts.getRawParameterValue (pid::medium)->load();
-        const auto& m = kMedier[juce::jlimit (0, kNumMedier - 1, med)];
-        auto left = in.removeFromLeft (in.getWidth() * 0.42f);
-        g.setColour (lcdRed);
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 34.0f, juce::Font::bold));
-        g.drawText (juce::String::fromUTF8 (m.namn), left.removeFromTop (36), juce::Justification::centredLeft);
-        g.setColour (lcdRed.withAlpha (0.75f));
-        g.setFont (juce::FontOptions (11.5f));
-        g.drawFittedText (juce::String::fromUTF8 (sprak::engelska() ? m.en : m.sv), left.toNearestInt(), juce::Justification::topLeft, 2);
+        for (int i = 0; i < kNumRingar; ++i)
+        {
+            const auto col = ringFarg (i);
+            const auto rs = RingLas::from (proc, i);
+            const float rad = rMax * (1.0f - 0.27f * (float) i);
+            const float phi = proc.vis[(size_t) i].phi.load();
+            const float env = proc.vis[(size_t) i].env.load();
+            const float djup = proc.apvts.getRawParameterValue (pid::ring (i, "djup"))->load();
 
-        // right: pressure, setpoint, motor and the larmRod code
-        const float y = proc.tryck.load(), sp = proc.borvarde.load();
-        const float bar = 34.0f + 9.0f * y, spBar = 34.0f + 9.0f * sp;   // R744-ish bar numbers, just for show
-        auto right = in;
-        auto row = [&] (const char* lab, const juce::String& val, float h)
-        {
-            auto rr = right.removeFromTop (h);
-            g.setColour (lcdRed.withAlpha (0.6f)); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (sprak::trU (lab), rr.removeFromLeft (64.0f), juce::Justification::centredLeft);
-            g.setColour (lcdRed); g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 16.0f, juce::Font::bold));
-            g.drawText (val, rr.removeFromLeft (90.0f), juce::Justification::centredLeft);
-        };
-        auto codeArea = right.removeFromRight (78.0f);
-        row ("TRYCK", juce::String (bar, 1) + " bar", 16.0f);
-        row ("BÖRVÄRDE", juce::String (spBar, 1) + " bar", 16.0f);
-        row ("MOTOR", juce::String (juce::roundToInt (proc.motorVarv.load() * 100.0f)) + " %", 16.0f);
-        {   // STÖRNING: vilket kort haveri som pågår just nu
-            static const char* namn[4] = { "VENTILHACK", "ISBILDNING", "FLASHGAS", "HICKA" };
-            const int st = proc.storningNu.load();
-            if (st >= 0) storHold = 12, storShown = st; else if (storHold > 0) --storHold;
-            auto rr = right.removeFromTop (16.0f);
-            g.setColour (lcdRed.withAlpha (0.6f)); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText (sprak::trU ("STÖRNING"), rr.removeFromLeft (64.0f), juce::Justification::centredLeft);
-            g.setColour (storHold > 0 ? lcdRed : lcdRed.withAlpha (0.35f));
-            g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 12.0f, juce::Font::bold));
-            g.drawText (storHold > 0 ? sprak::trU (namn[storShown]) : juce::String ("-"), rr, juce::Justification::centredLeft);
-        }
-        // larmRod code, blinking
-        const bool blink = (frame / 8) % 2 == 0;
-        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 30.0f, juce::Font::bold));
-        if (shownLarm >= 0)
-        {
-            g.setColour (blink ? lcdRed : lcdRed.withAlpha (0.35f));
-            g.drawText (kLarm[shownLarm].kod, codeArea.removeFromTop (44.0f), juce::Justification::centred);
-            g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-            g.drawText (sprak::trU (kLarm[shownLarm].namn), codeArea.removeFromTop (14.0f), juce::Justification::centred);
-        }
-        else
-        {
-            g.setColour (lcdRed.withAlpha (0.8f));
-            g.drawText ("OK", codeArea.removeFromTop (44.0f), juce::Justification::centred);
-            g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-            g.drawText (sprak::trU ("I DRIFT"), codeArea.removeFromTop (14.0f), juce::Justification::centred);
+            // bana
+            g.setColour (line);
+            g.drawEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c), 9.0f);
+            g.setColour (col.withAlpha (0.10f + 0.25f * env * djup));
+            g.drawEllipse (juce::Rectangle<float> (rad * 2, rad * 2).withCentre (c), 9.0f);
+
+            // rutnätet: ett streck per steg
+            for (int s = 0; s < rs.steg; ++s)
+            {
+                const float a = kTau * (float) s / (float) rs.steg;
+                const auto dir = juce::Point<float> (std::sin (a), -std::cos (a));
+                g.setColour (s == 0 ? muted : line2);
+                g.drawLine ({ c + dir * (rad - 6.0f), c + dir * (rad + 6.0f) }, s == 0 ? 2.0f : 1.0f);
+            }
+
+            // spelhuvudet
+            const double stepPpq = kTaktPpq[rs.takt];
+            const double pos = std::fmod (ppq / stepPpq, (double) rs.steg);
+            {
+                const float a = kTau * (float) pos / (float) rs.steg;
+                const auto dir = juce::Point<float> (std::sin (a), -std::cos (a));
+                g.setColour (ArmColours::text.withAlpha (0.55f));
+                g.drawLine ({ c + dir * (rad - 10.0f), c + dir * (rad + 10.0f) }, 2.0f);
+            }
+
+            // slagen: var de hamnar just nu (vridna av SLIR och GREPP)
+            const long long base = (long long) std::floor (ppq / stepPpq - phi);
+            const long long varv0 = base - (base % rs.steg + rs.steg) % rs.steg;
+            for (int s = 0; s < rs.steg; ++s)
+            {
+                if (! euklid (s, rs.steg, rs.slag)) continue;
+                const long long k = varv0 + s;
+                const float pk = (float) s + rs.off (k, i, seed, stok) + phi;
+                const float a = kTau * pk / (float) rs.steg;
+                const auto dir = juce::Point<float> (std::sin (a), -std::cos (a));
+                const auto pt = c + dir * rad;
+                // hur nära spelhuvudet: lyser upp när slaget går
+                float dist = std::fmod ((float) pos - pk + 4.0f * (float) rs.steg, (float) rs.steg);
+                const float glow = dist < 1.2f ? (1.0f - dist / 1.2f) : 0.f;
+                const float ds = 9.0f + 3.0f * glow;
+                if (glow > 0.f) { g.setColour (col.withAlpha (0.35f * glow)); g.fillEllipse (juce::Rectangle<float> (ds * 2.2f, ds * 2.2f).withCentre (pt)); }
+                g.setColour (col.brighter (0.25f * glow));
+                g.fillEllipse (juce::Rectangle<float> (ds, ds).withCentre (pt));
+                g.setColour (ground.withAlpha (0.6f));
+                g.drawEllipse (juce::Rectangle<float> (ds, ds).withCentre (pt), 1.0f);
+            }
         }
 
-        // ---- pressure trace
-        r.removeFromTop (8);
-        auto ledArea = r.removeFromBottom (42);
-        r.removeFromBottom (6);
-        auto gr = r.toFloat();
-        g.setColour (juce::Colour (0xff0f1011)); g.fillRoundedRectangle (gr, 5.0f);
-        g.setColour (line); g.drawRoundedRectangle (gr.reduced (0.5f), 5.0f, 1.0f);
-        auto plot = gr.reduced (10.0f, 12.0f);
-        g.setColour (line);
-        for (int i = 1; i < 4; ++i) g.drawHorizontalLine ((int) (plot.getY() + plot.getHeight() * (float) i / 4.0f), plot.getX(), plot.getRight());
-        g.setColour (muted); g.setFont (juce::FontOptions (9.5f, juce::Font::bold));
-        g.drawText (sprak::trU ("TRYCK"), plot.withHeight (12.0f), juce::Justification::topLeft);
-        g.setColour (cold.withAlpha (0.8f));
-        g.drawText (sprak::trU ("BÖRVÄRDE"), plot.withHeight (12.0f).withTrimmedLeft (52.0f), juce::Justification::topLeft);
-        auto mapY = [&] (float v) { return plot.getCentreY() - juce::jlimit (-1.0f, 1.0f, v / 3.2f) * plot.getHeight() * 0.48f; };
-        const int n = (int) trace.size();
-        juce::Path pr, ps;
-        for (int i = 0; i < n; ++i)
+        // mitten: hur långt från rutnätet ringarna är
+        auto mid = juce::Rectangle<float> (rMax * 0.8f, rMax * 0.6f).withCentre (c);
+        g.setFont (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), 13.0f, juce::Font::bold));
+        if (lock > 0.5f)
         {
-            const auto& s = trace[(size_t) ((head + i) % n)];
-            const float x = plot.getX() + plot.getWidth() * (float) i / (float) (n - 1);
-            if (i == 0) { pr.startNewSubPath (x, mapY (s.first)); ps.startNewSubPath (x, mapY (s.second)); }
-            else        { pr.lineTo (x, mapY (s.first)); ps.lineTo (x, mapY (s.second)); }
+            g.setColour (sodium);
+            g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
+            g.drawText (sprak::trU ("LÅST"), mid, juce::Justification::centred);
+            return;
         }
-        g.setColour (cold.withAlpha (0.55f)); g.strokePath (ps, juce::PathStrokeType (1.4f));
-        g.setColour (sodium); g.strokePath (pr, juce::PathStrokeType (2.2f, juce::PathStrokeType::curved));
-
-        // ---- larmRod lamps
-        const float lw = (float) ledArea.getWidth() / (float) kNumLarm;
-        for (int i = 0; i < kNumLarm; ++i)
+        auto row = mid.withSizeKeepingCentre (mid.getWidth(), 54.0f);
+        for (int i = 0; i < kNumRingar; ++i)
         {
-            auto cell = ledArea.toFloat().withX ((float) ledArea.getX() + lw * (float) i).withWidth (lw).reduced (3.0f, 0.0f);
-            auto led = juce::Rectangle<float> (12.0f, 12.0f).withCentre ({ cell.getCentreX(), cell.getY() + 9.0f });
-            const float gl = glow[(size_t) i];
-            g.setColour (larmRodDk.interpolatedWith (larmRod.brighter (0.3f), gl)); g.fillEllipse (led);
-            if (gl > 0.05f) { g.setColour (larmRod.withAlpha (0.3f * gl)); g.fillEllipse (led.expanded (5.0f)); }
-            g.setColour (gl > 0.05f ? ArmColours::text : muted);
-            g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
-            g.drawText (kLarm[i].kod, cell.withTrimmedTop (18.0f).withHeight (11.0f), juce::Justification::centred);
-            g.setFont (juce::FontOptions (8.5f));
-            g.drawText (sprak::trU (kLarm[i].namn), cell.withTrimmedTop (29.0f).withHeight (11.0f), juce::Justification::centred);
+            const float phi = proc.vis[(size_t) i].phi.load();
+            float fr = phi - std::round (phi);
+            auto rr = row.removeFromTop (18.0f);
+            g.setColour (ringFarg (i));
+            g.drawText (String::charToString ((juce::juce_wchar) ('A' + i)), rr.removeFromLeft (rr.getWidth() * 0.35f), juce::Justification::centredRight);
+            g.setColour (std::abs (fr) < 0.04f ? muted : ArmColours::text);
+            g.drawText ((fr >= 0 ? " +" : " ") + String (fr, 2), rr, juce::Justification::centredLeft);
         }
     }
 
 private:
     LackagetProcessor& proc;
-    std::array<std::pair<float, float>, 220> trace;
-    int head = 0, frame = 0, shownLarm = -1, holdLarm = 0, storHold = 0, storShown = 0;
-    std::array<float, kNumLarm> glow {};
+    int frame = 0;
 };
 
 //==============================================================================
-// En del av kylkretsen: färgad flik, förklaring, tärning och rattar.
-class StagePanel : public juce::Component
+// SPÅRET: en takt per ring. Grå streck = där slagen skulle ligga på rutnätet, färg = där de ligger nu.
+class SparView : public juce::Component
 {
 public:
-    struct K { const char* id; const char* label; const char* tip; };
-    StagePanel (LackagetProcessor& p, const char* tagText, const char* desc, juce::Colour c, int section, std::vector<K> knobs)
-        : proc (p), tag (tagText), info (desc), colour (c), sec (section)
+    explicit SparView (LackagetProcessor& p) : proc (p) {}
+    void tick() { repaint(); }
+
+    void paint (juce::Graphics& g) override
     {
-        for (auto& k : knobs)
+        auto r = getLocalBounds().toFloat();
+        g.setColour (juce::Colour (0xff0f1011)); g.fillRoundedRectangle (r, 5.0f);
+        g.setColour (line); g.drawRoundedRectangle (r.reduced (0.5f), 5.0f, 1.0f);
+        auto plot = r.reduced (10.0f, 8.0f);
+        const double ppq = proc.ppqNu.load();
+        const double bar = std::floor (ppq / 4.0) * 4.0;
+        const uint32_t seed = (uint32_t) proc.apvts.getRawParameterValue (pid::seed)->load();
+        const float stok = proc.apvts.getRawParameterValue (pid::stok)->load();
+        auto xOf = [&] (double p) { return plot.getX() + plot.getWidth() * (float) ((p - bar) / 4.0); };
+
+        // 16-delar
+        for (int s = 0; s <= 16; ++s)
+        {
+            g.setColour (s % 4 == 0 ? line2 : line);
+            const float x = plot.getX() + plot.getWidth() * (float) s / 16.0f;
+            g.drawVerticalLine ((int) x, plot.getY(), plot.getBottom());
+        }
+
+        const float lh = plot.getHeight() / (float) kNumRingar;
+        for (int i = 0; i < kNumRingar; ++i)
+        {
+            const auto rs = RingLas::from (proc, i);
+            const double stepPpq = kTaktPpq[rs.takt];
+            const float phi = proc.vis[(size_t) i].phi.load();
+            const double rot = std::floor ((double) proc.apvts.getRawParameterValue (pid::ring (i, "vrid"))->load() * rs.steg + 0.5);
+            auto lane = juce::Rectangle<float> (plot.getX(), plot.getY() + lh * (float) i, plot.getWidth(), lh).reduced (0.0f, 3.0f);
+            const long long k0 = (long long) std::floor (bar / stepPpq - phi) - 2, k1 = (long long) std::ceil ((bar + 4.0) / stepPpq - phi) + 2;
+            // där slagen hade legat utan glid
+            const long long g0 = (long long) std::floor (bar / stepPpq - rot) - 1, g1 = (long long) std::ceil ((bar + 4.0) / stepPpq - rot) + 1;
+            g.setColour (muted.withAlpha (0.7f));
+            for (long long k = g0; k <= g1; ++k)
+                if (euklid ((int) (((k % rs.steg) + rs.steg) % rs.steg), rs.steg, rs.slag))
+                {
+                    const double p = ((double) k + rot) * stepPpq;
+                    if (p >= bar && p < bar + 4.0) g.fillRect (juce::Rectangle<float> (xOf (p) - 1.0f, lane.getY() + lane.getHeight() * 0.55f, 2.0f, lane.getHeight() * 0.45f));
+                }
+            g.setColour (ringFarg (i));
+            for (long long k = k0; k <= k1; ++k)
+                if (euklid ((int) (((k % rs.steg) + rs.steg) % rs.steg), rs.steg, rs.slag))
+                {
+                    const double p = ((double) k + rs.off (k, i, seed, stok) + phi) * stepPpq;
+                    if (p >= bar && p < bar + 4.0) g.fillRoundedRectangle (juce::Rectangle<float> (xOf (p) - 2.0f, lane.getY(), 4.0f, lane.getHeight() * 0.6f), 1.5f);
+                }
+        }
+        // spelhuvud
+        g.setColour (ArmColours::text.withAlpha (0.7f));
+        g.drawVerticalLine ((int) xOf (ppq), plot.getY(), plot.getBottom());
+    }
+
+private:
+    LackagetProcessor& proc;
+};
+
+//==============================================================================
+// En ring: färgad flik, MÅL och TAKT, åtta rattar och en tärning.
+class RingPanel : public juce::Component
+{
+public:
+    RingPanel (LackagetProcessor& p, int ringIndex) : proc (p), idx (ringIndex)
+    {
+        const auto col = ringFarg (idx);
+        struct K { const char* id; const char* label; const char* tip; };
+        const K ks[] = {
+            { "steg",  "STEG",  "Hur många steg ringen har. Olika längd på ringarna ger polyrytmer" },
+            { "slag",  "SLAG",  "Hur många slag som sprids ut så jämnt som möjligt över stegen" },
+            { "vrid",  "VRID",  "Ringens startläge: var första slaget hamnar" },
+            { "djup",  "DJUP",  "Hur mycket ringen påverkar ljudet" },
+            { "slir",  "SLIR",  "Hur fort ringen glider och åt vilket håll. Slagen halkar av rutnätet och hittar hem igen" },
+            { "drag",  "DRAG",  "Vartannat steg släpar (höger) eller rusar (vänster)" },
+            { "kant",  "KANT",  "Mjuk eller hård start på varje slag" },
+            { "svans", "SVANS", "Hur länge varje slag ringer ut" },
+        };
+        for (const auto& k : ks)
         {
             auto kn = std::make_unique<Knob>();
-            kn->attach (p.apvts, k.id, sprak::trU (k.label));
-            kn->setAccent (colour);
+            kn->attach (p.apvts, pid::ring (idx, k.id), sprak::trU (k.label));
+            kn->setAccent (col);
             kn->slider.setTooltip (sprak::trU (k.tip));
             addAndMakeVisible (*kn);
-            ids.push_back (k.id);
-            knobsList.push_back (std::move (kn));
+            knobs.push_back (std::move (kn));
         }
-        dice.onClick = [this] { dice.roll(); proc.randomiseSection (sec); };
+        for (const auto* m : kMalNamn) malBox.addItem (sprak::trU (m), malBox.getNumItems() + 1);
+        for (const auto* t : kTaktNamn) taktBox.addItem (t, taktBox.getNumItems() + 1);
+        malAtt = std::make_unique<ComboAtt> (p.apvts, pid::ring (idx, "mal"), malBox);
+        taktAtt = std::make_unique<ComboAtt> (p.apvts, pid::ring (idx, "takt"), taktBox);
+        malBox.setTooltip (sprak::trU ("Vad ringen styr: VOLYM öppnar och stänger, PAN slänger åt sidorna, SMUTS mättar, EKO skickar till ekot"));
+        taktBox.setTooltip (sprak::trU ("Hur långt ett steg är"));
+        addAndMakeVisible (malBox); addAndMakeVisible (taktBox);
+        dice.onClick = [this] { dice.roll(); proc.randomiseRing (idx); };
         addAndMakeVisible (dice);
     }
 
@@ -243,68 +317,44 @@ public:
     {
         auto r = getLocalBounds();
         drawPanel (g, r, "");
-        g.setColour (colour); g.fillRoundedRectangle (r.removeFromLeft (4).toFloat(), 2.0f);
+        const auto col = ringFarg (idx);
+        g.setColour (col); g.fillRoundedRectangle (r.removeFromLeft (4).toFloat(), 2.0f);
         auto tr = tagArea.toFloat();
-        g.setColour (colour); g.fillRoundedRectangle (tr, 4.0f);
+        g.setColour (col); g.fillRoundedRectangle (tr, 4.0f);
         g.setColour (ground); g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
-        g.drawText (sprak::trU (tag), tr, juce::Justification::centred);
-        g.setColour (muted); g.setFont (juce::FontOptions (9.5f));
-        g.drawFittedText (sprak::trU (info), infoArea, juce::Justification::topLeft, 3, 1.0f);
+        g.drawText (sprak::trU (ringNamn (idx)), tr, juce::Justification::centred);
+        // liten lampa som blinkar med slagen
+        const float env = proc.vis[(size_t) idx].env.load();
+        auto led = juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ tr.getRight() - 9.0f, tr.getCentreY() });
+        g.setColour (ground.interpolatedWith (juce::Colours::white, env)); g.fillEllipse (led);
     }
 
     void resized() override
     {
-        // kompakt: flik och förklaring till vänster, rattar med värdet bredvid till höger
         auto r = getLocalBounds().reduced (10, 8);
         r.removeFromLeft (4);
-        auto col = r.removeFromLeft (140);
+        auto col = r.removeFromLeft (92);
         tagArea = col.removeFromTop (24);
-        col.removeFromTop (4);
-        infoArea = col;
-        r.removeFromLeft (10);
+        col.removeFromTop (8);
+        malBox.setBounds (col.removeFromTop (24));
+        col.removeFromTop (6);
+        taktBox.setBounds (col.removeFromTop (24));
+        r.removeFromLeft (8);
         dice.setBounds (r.removeFromRight (26).withHeight (26));
-        r.removeFromRight (6);
-        const int kh = juce::jmin (50, r.getHeight());
-        for (auto& k : knobsList) { k->sida = true; k->setBounds (r.removeFromLeft (116).withSizeKeepingCentre (116, kh)); r.removeFromLeft (2); }
-        extraArea = r;
+        r.removeFromRight (4);
+        const int w = r.getWidth() / (int) knobs.size();
+        for (auto& k : knobs) k->setBounds (r.removeFromLeft (w).withSizeKeepingCentre (w, juce::jmin (r.getHeight(), 92)));
     }
 
-    juce::Rectangle<int> extraArea;
-    std::vector<std::unique_ptr<Knob>> knobsList;
-    std::vector<juce::String> ids;
-    DiceButton dice { sprak::trU ("Slumpa den här delen") };
+    std::vector<std::unique_ptr<Knob>> knobs;
+    juce::ComboBox malBox, taktBox;
+    DiceButton dice { sprak::trU ("Slumpa den här ringen (MÅL behålls)") };
 
 private:
     LackagetProcessor& proc;
-    const char* tag; const char* info;
-    juce::Colour colour;
-    int sec;
-    juce::Rectangle<int> tagArea, infoArea;
-};
-
-//==============================================================================
-// liten stapel: GR (dB) eller motorvarv
-class Meter : public juce::Component
-{
-public:
-    Meter (const char* l, juce::Colour c) : label (l), colour (c) {}
-    float value = 0.0f;   // 0..1
-    String text;
-    void paint (juce::Graphics& g) override
-    {
-        auto r = getLocalBounds().toFloat();
-        auto lab = r.removeFromBottom (26.0f);
-        g.setColour (juce::Colour (0xff0f1011)); g.fillRoundedRectangle (r, 3.0f);
-        g.setColour (line2); g.drawRoundedRectangle (r.reduced (0.5f), 3.0f, 1.0f);
-        auto f = r.reduced (3.0f);
-        g.setColour (colour); g.fillRoundedRectangle (f.removeFromBottom (f.getHeight() * juce::jlimit (0.0f, 1.0f, value)), 2.0f);
-        g.setColour (muted); g.setFont (juce::FontOptions (9.5f));
-        g.drawText (sprak::trU (label), lab.removeFromTop (12.0f), juce::Justification::centred);
-        g.setColour (ArmColours::text); g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-        g.drawText (text, lab, juce::Justification::centred);
-    }
-private:
-    const char* label; juce::Colour colour;
+    int idx;
+    std::unique_ptr<ComboAtt> malAtt, taktAtt;
+    juce::Rectangle<int> tagArea;
 };
 
 } // namespace
@@ -313,11 +363,11 @@ private:
 class LackagetContent : public juce::Component, private juce::Timer
 {
 public:
-    explicit LackagetContent (LackagetProcessor& p) : proc (p), view (p)
+    explicit LackagetContent (LackagetProcessor& p) : proc (p), ringView (p), sparView (p)
     {
-        addAndMakeVisible (view);
+        addAndMakeVisible (ringView);
+        addAndMakeVisible (sparView);
 
-        // presets, grupperade per driftläge
         refreshPresetBox();
         presetBox.onChange = [this] { const int id = presetBox.getSelectedId(); if (id > 0) proc.applyPreset (id - 1); };
         presetBox.setTextWhenNothingSelected (sprak::trU ("Eget läge"));
@@ -333,54 +383,32 @@ public:
         ut.attach (proc.apvts, pid::ut, "UT");
         for (auto* k : { &mix, &ut }) addAndMakeVisible (*k);
 
-        // ---- REGULATOR
-        for (const auto& m : kMedier) mediumBox.addItem (juce::String::fromUTF8 (m.namn), mediumBox.getNumItems() + 1);
-        for (const auto* r : kRateName) rateBox.addItem (r, rateBox.getNumItems() + 1);
-        mediumAtt = std::make_unique<ComboAtt> (proc.apvts, pid::medium, mediumBox);
-        rateAtt = std::make_unique<ComboAtt> (proc.apvts, pid::borvarde, rateBox);
-        mediumBox.setTooltip (sprak::trU ("Köldmediet ger hela anläggningen sin karaktär: snabb och nervös, eller seg och djup"));
-        rateBox.setTooltip (sprak::trU ("Hur ofta börvärdet hoppar. Pendlingen landar alltid i takten"));
-        addAndMakeVisible (mediumBox); addAndMakeVisible (rateBox);
-        behorighet.attach (proc.apvts, pid::behorighet, sprak::trU ("BEHÖRIGHET"));
-        hunting.attach (proc.apvts, pid::hunting, "HUNTING");
-        last.attach (proc.apvts, pid::last, sprak::trU ("VÄRMELAST"));
-        behorighet.setAccent (larmRod); hunting.setAccent (sodium); last.setAccent (sodium);
-        behorighet.slider.setTooltip (sprak::trU ("Vem som har ställt in anläggningen. Vänster: kat 1-tekniker, stabilt och rent. Höger: lärling, fredag 15:30"));
-        hunting.slider.setTooltip (sprak::trU ("Hur mycket regulatorn överkompenserar och pendlar runt börvärdet"));
-        last.slider.setTooltip (sprak::trU ("Hur mycket låten själv stör. Mycket ljud in: anläggningen tappar greppet. I breaket lugnar den sig"));
-        for (auto* k : { &behorighet, &hunting, &last }) addAndMakeVisible (*k);
-        regDice.onClick = [this] { regDice.roll(); proc.randomiseSection (0); };
-        addAndMakeVisible (regDice);
+        for (int i = 0; i < kNumRingar; ++i) { rings[(size_t) i] = std::make_unique<RingPanel> (p, i); addAndMakeVisible (*rings[(size_t) i]); }
 
-        // ---- kylkretsen
-        stages[0] = std::make_unique<StagePanel> (p, "KOMPRESSOR", "Mättnad och värme. PRESSOSTAT är taket: inget kommer över.", sodium, 1,
-            std::vector<StagePanel::K> { { pid::kompressor.toRawUTF8(), "KOMPRESSOR", "Mättar och värmer. Nivån hålls automatiskt" },
-                                          { pid::pressostat.toRawUTF8(), "PRESSOSTAT", "Högsta nivå ut. En limiter som aldrig klipper hårt" } });
-        stages[1] = std::make_unique<StagePanel> (p, "EXPANSIONSVENTIL", "Svaj i tonhöjd, och OLJERETUR: offbeats som kommer sent.", cold, 2,
-            std::vector<StagePanel::K> { { pid::ventil.toRawUTF8(), "VENTIL", "Hur mycket tonhöjden svajar med trycket" },
-                                          { pid::oljeretur.toRawUTF8(), "OLJERETUR", "Offbeat-16-delarna kommer sent och modulationen kletar: slappt sväng" } });
-        stages[2] = std::make_unique<StagePanel> (p, "FÖRÅNGARE", "Filtret som följer ventilen. Ljudet andas i takt.", yellow, 3,
-            std::vector<StagePanel::K> { { pid::forangare.toRawUTF8(), "FÖRÅNGARE", "Hur mycket filtret öppnar och stänger med ventilen" },
-                                          { pid::ton.toRawUTF8(), "TON", "Filtrets grundläge. Längst upp: helt öppet" },
-                                          { pid::resonans.toRawUTF8(), "RESONANS", "Topp vid filtret. Sänks automatiskt så den aldrig visslar ut" } });
-        stages[3] = std::make_unique<StagePanel> (p, "SIKTGLAS", "Bubblor av flashgas, och hur olika vänster och höger pendlar.", violet, 4,
-            std::vector<StagePanel::K> { { pid::siktglas.toRawUTF8(), "SIKTGLAS", "Bubblor: korta gurgel som mörknar och stryper ljudet" },
-                                          { pid::spridning.toRawUTF8(), "SPRIDNING", "Vänster och höger förångare pendlar olika: bredare stereo" } });
-        stages[4] = std::make_unique<StagePanel> (p, "NÖDSTOPP", "Kompressorn varvar ner och skär ihop. Håll en MIDI-not, eller tryck.", larmRod, 5,
-            std::vector<StagePanel::K> { { pid::stopptid.toRawUTF8(), "STOPPTID", "Hur länge kompressorn varvar ner" },
-                                          { pid::starttid.toRawUTF8(), "STARTTID", "Hur länge den varvar upp igen" } });
-        stages[5] = std::make_unique<StagePanel> (p, "LEVANDE STÖK", "Lever sitt eget liv inom ramar. Samma takt låter likadant varje loop.", gron, 6,
-            std::vector<StagePanel::K> { { pid::liv.toRawUTF8(), "LIV", "Rattarna vandrar själva inom ramar: nytt läge varje takt, i en loop på 8 takter som byts var 32:a" },
-                                          { pid::storning.toRawUTF8(), "STÖRNING", "Korta haverier i takt: ventilhack, isbildning, flashgas och hicka. Samma ställe i loopen varje varv" },
-                                          { pid::svans.toRawUTF8(), "SVANS", "Mörkt pingpong-eko. Störningarna stänker in i det och klingar ut" } });
-        for (auto& s : stages) addAndMakeVisible (*s);
-        stages[0]->addAndMakeVisible (grMeter);
-        stages[4]->addAndMakeVisible (rpmMeter);
-        stages[4]->addAndMakeVisible (stopBtn);
-        stopAtt = std::make_unique<ButtonAtt> (proc.apvts, pid::nodstopp, stopBtn);
-        stopBtn.setTooltip (sprak::trU ("NÖDSTOPP: klicka för att stanna, klicka igen för att starta. En hållen MIDI-not gör samma sak"));
+        // ---- GLID
+        struct G { Knob* k; const juce::String* id; const char* label; const char* tip; };
+        const G gs[] = {
+            { &grepp,  &pid::grepp,      "GREPP",         "Rutnätet drar i slagen. Högt: slagen stannar kvar på rutan och slinker sedan snabbt vidare" },
+            { &accent, &pid::accent,     "ACCENT",        "Hur mycket starkare accentslagen är än de andra" },
+            { &accMon, &pid::accentslag, "MÖNSTER",       "Hur många accenter på 16 steg. Mönstret vrider sig ett steg varannan takt" },
+            { &stok,   &pid::stok,       "STÖK",          "Slag som hoppas över och små timingfel. Samma ställe i takten låter likadant varje varv" },
+            { &eko,    &pid::eko,        "EKO",           "Pingpong-ekot på 3/16 som EKO-ringarna skickar till: längd och nivå" },
+            { &fro,    &pid::seed,       "SERIENUMMER",   "Vilket STÖK-mönster. Byt för ett nytt mönster med samma känsla" },
+        };
+        for (const auto& x : gs)
+        {
+            x.k->attach (proc.apvts, *x.id, sprak::trU (x.label));
+            x.k->setAccent (sodium);
+            x.k->slider.setTooltip (sprak::trU (x.tip));
+            addAndMakeVisible (*x.k);
+        }
+        lasAtt = std::make_unique<ButtonAtt> (proc.apvts, pid::las, lasBtn);
+        lasBtn.setTooltip (sprak::trU ("LÅS: alla ringar tillbaka till rutnätet direkt. Bra till ett drop. En hållen MIDI-not gör samma sak"));
+        addAndMakeVisible (lasBtn);
+        glidDice.onClick = [this] { glidDice.roll(); proc.randomiseGlid(); };
+        addAndMakeVisible (glidDice);
 
-        about = std::make_unique<AboutOverlay> (sprak::trU ("LÄCKAGET"), sprak::trU ("trasig kylanläggning"));
+        about = std::make_unique<AboutOverlay> (sprak::trU ("LÄCKAGET"), sprak::trU ("euklidisk glidmaskin"));
         addChildComponent (*about);
 
         if (LackagetProcessor::isDemo) setupDemo();
@@ -394,43 +422,34 @@ public:
         g.setColour (sodium);
         g.setFont (juce::FontOptions (40.0f, juce::Font::bold).withHorizontalScale (0.82f));
         g.drawText (sprak::trU ("LÄCKAGET"), top.removeFromLeft (190), juce::Justification::centredLeft);
-        auto sub = top.removeFromLeft (190);
+        auto sub = top.removeFromLeft (200);
         g.setColour (LackagetProcessor::isDemo ? sodium : muted);
         g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        g.drawText (LackagetProcessor::isDemo ? sprak::tr ("DEMO · MASKINHALLEN") : sprak::tr ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
+        g.drawText (LackagetProcessor::isDemo ? sprak::trU ("DEMO · MASKINHALLEN") : sprak::trU ("MASKINHALLEN"), sub.removeFromTop (sub.getHeight() / 2), juce::Justification::bottomLeft);
         g.setColour (muted);
         g.setFont (juce::FontOptions (10.0f));
-        g.drawText (sprak::trU ("trasig kylanläggning"), sub, juce::Justification::topLeft);
+        g.drawText (sprak::trU ("euklidisk glidmaskin"), sub, juce::Justification::topLeft);
 
-        drawPanel (g, viewArea, sprak::trU ("ANLÄGGNINGEN"), sprak::trU ("tryck, börvärde och larm"));
-        drawPanel (g, regArea, "REGULATOR", "");
-        g.setColour (muted); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        g.drawText (sprak::trU ("KÖLDMEDIUM"), mediumBox.getBounds().translated (0, -16).withHeight (14), juce::Justification::centredLeft);
-        g.drawText (sprak::trU ("BÖRVÄRDE"), rateBox.getBounds().translated (0, -16).withHeight (14), juce::Justification::centredLeft);
-        // BEHÖRIGHET: från tekniker till lärling
-        auto b = behorighet.getBounds();
-        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-        g.setColour (cold);
-        g.drawFittedText (sprak::trU ("KAT 1-TEKNIKER"), juce::Rectangle<int> (b.getX() - 70, b.getBottom() - 74, 74, 28), juce::Justification::centredRight, 2);
-        g.setColour (larmRod);
-        g.drawFittedText (sprak::trU ("LÄRLING, FREDAG 15:30"), juce::Rectangle<int> (b.getRight() - 4, b.getBottom() - 74, 72, 28), juce::Justification::centredLeft, 2);
-        g.setColour (muted); g.setFont (juce::FontOptions (10.5f));
-        g.drawFittedText (sprak::trU ("Håll en MIDI-not på spåret = NÖDSTOPP. Släpp = ÅTERSTART."), hintArea, juce::Justification::centredLeft, 1);
+        drawPanel (g, ringArea, sprak::trU ("RINGARNA"), sprak::trU ("streck = rutnät, prickar = slag"));
+        drawPanel (g, sparArea, sprak::trU ("SPÅRET"), sprak::trU ("grått = rutnätet, färg = där slagen ligger nu"));
+        drawPanel (g, glidArea, "GLID", "");
+        g.setColour (muted); g.setFont (juce::FontOptions (10.0f));
+        g.drawFittedText (sprak::trU ("Håll en MIDI-not på spåret = LÅS. Släpp = ringarna slirar igen."), hintArea, juce::Justification::centredLeft, 2);
     }
 
     void resized() override
     {
         auto r = getLocalBounds();
         auto top = r.removeFromTop (56).reduced (18, 12);
-        logoArea = juce::Rectangle<int> (18, 8, 380, 44);
-        top.removeFromLeft (400);
+        logoArea = juce::Rectangle<int> (18, 8, 330, 44);
+        top.removeFromLeft (410);
         top.removeFromRight (190);   // MIX och UT
         allt.setBounds (top.removeFromRight (90));
         if (LackagetProcessor::isDemo) { buyBtn.setBounds (allt.getBounds().withLeft (allt.getX() - 70)); top.removeFromRight (70); }
         top.removeFromRight (12);
         next.setBounds (top.removeFromRight (30));
         top.removeFromRight (4);
-        presetBox.setBounds (top.removeFromRight (LackagetProcessor::isDemo ? 170 : 240));
+        presetBox.setBounds (top.removeFromRight (LackagetProcessor::isDemo ? 170 : 230));
         top.removeFromRight (4);
         prev.setBounds (top.removeFromRight (30));
         auto mu = getLocalBounds().removeFromTop (56).removeFromRight (196).reduced (10, 2);
@@ -440,44 +459,30 @@ public:
         r.reduce (14, 0);
         r.removeFromBottom (12);
         r.removeFromTop (4);
-        auto left = r.removeFromLeft (430);
+        auto left = r.removeFromLeft (392);
         r.removeFromLeft (12);
 
-        viewArea = left.removeFromTop (262);
-        view.setBounds (viewArea.reduced (12, 10).withTrimmedTop (24));
+        ringArea = left.removeFromTop (416);
+        ringView.setBounds (ringArea.reduced (12, 10).withTrimmedTop (22));
         left.removeFromTop (8);
-        regArea = left;
-        {
-            auto a = regArea.reduced (14, 10);
-            auto head = a.removeFromTop (20);
-            regDice.setBounds (head.removeFromRight (26).withHeight (24));
-            a.removeFromTop (16);
-            auto row = a.removeFromTop (26);
-            mediumBox.setBounds (row.removeFromLeft (190));
-            row.removeFromLeft (12);
-            rateBox.setBounds (row.removeFromLeft (96));
-            hintArea = a.removeFromBottom (18);
-            a.removeFromTop (6);
-            auto knobs = a;
-            const int bh = juce::jmin (170, knobs.getHeight());
-            behorighet.setBounds (knobs.withSizeKeepingCentre (bh - 30, bh - 10).withX (knobs.getX() + 70));
-            hunting.sida = last.sida = true;
-            const int sx = knobs.getRight() - 112;
-            hunting.setBounds (juce::Rectangle<int> (sx, knobs.getCentreY() - 58, 112, 52));
-            last.setBounds (juce::Rectangle<int> (sx, knobs.getCentreY() + 6, 112, 52));
-        }
+        sparArea = left;
+        sparView.setBounds (sparArea.reduced (12, 10).withTrimmedTop (22));
 
-        const int h = (r.getHeight() - 5 * 8) / 6;
-        for (int i : { 5, 0, 1, 2, 3, 4 }) { stages[(size_t) i]->setBounds (r.removeFromTop (h)); r.removeFromTop (8); }
+        const int rh = 116;
+        for (auto& rp : rings) { rp->setBounds (r.removeFromTop (rh)); r.removeFromTop (8); }
+        glidArea = r;
         {
-            auto e = stages[0]->extraArea;
-            grMeter.setBounds (e.removeFromRight (34).withSizeKeepingCentre (34, e.getHeight()));
-        }
-        {
-            auto e = stages[4]->extraArea;
-            stopBtn.setBounds (e.removeFromRight (72).withSizeKeepingCentre (68, 68));
-            e.removeFromRight (8);
-            rpmMeter.setBounds (e.removeFromRight (34).withSizeKeepingCentre (34, e.getHeight()));
+            auto a = glidArea.reduced (12, 8);
+            auto head = a.removeFromTop (18);
+            glidDice.setBounds (head.removeFromRight (26).withHeight (24));
+            a.removeFromTop (2);
+            auto lasCol = a.removeFromRight (150);
+            lasBtn.setBounds (lasCol.removeFromTop (54).reduced (0, 4));
+            hintArea = lasCol.reduced (0, 2);
+            a.removeFromRight (10);
+            Knob* ks[] = { &grepp, &accent, &accMon, &stok, &eko, &fro };
+            const int w = a.getWidth() / 6;
+            for (auto* k : ks) k->setBounds (a.removeFromLeft (w).withSizeKeepingCentre (w, juce::jmin (a.getHeight(), 86)));
         }
         about->setBounds (getLocalBounds());
     }
@@ -490,13 +495,11 @@ public:
 private:
     void timerCallback() override
     {
-        view.tick();
-        const float gr = proc.grDb.load();
-        grMeter.value = gr / 12.0f; grMeter.text = juce::String (gr, 1) + " dB"; grMeter.repaint();
-        const float rpm = proc.motorVarv.load();
-        rpmMeter.value = rpm; rpmMeter.text = juce::String (juce::roundToInt (rpm * 100.0f)) + " %"; rpmMeter.repaint();
-        const bool lit = proc.nodstoppNu.load();
-        if (lit != stopBtn.lit) { stopBtn.lit = lit; stopBtn.repaint(); }
+        ringView.tick();
+        sparView.tick();
+        for (auto& rp : rings) rp->repaint (0, 0, 140, 40);
+        const float l = proc.lockNu.load();
+        if (std::abs (l - lasBtn.lit) > 0.02f) { lasBtn.lit = l; lasBtn.repaint(); }
         const int cur = proc.currentPreset.load();
         if (presetBox.getSelectedId() != cur + 1)
             presetBox.setSelectedId (cur >= 0 ? cur + 1 : 0, juce::dontSendNotification);
@@ -535,11 +538,16 @@ private:
         proc.applyPreset (cur);
     }
 
-    // ---------------- demo ----------------
     void setupDemo()
     {
-        std::vector<juce::Component*> l { &mediumBox, &rateBox, &hunting, &last, &regDice };
-        for (auto& s : stages) { for (auto& k : s->knobsList) l.push_back (k.get()); l.push_back (&s->dice); }
+        std::vector<juce::Component*> l { &accent, &accMon, &stok, &eko, &fro, &glidDice };
+        for (int i = 0; i < kNumRingar; ++i)
+        {
+            auto& rp = *rings[(size_t) i];
+            for (int k = 0; k < (int) rp.knobs.size(); ++k)
+                if (! (i == 0 && k == 4)) l.push_back (rp.knobs[(size_t) k].get());   // RING A SLIR är öppen
+            l.push_back (&rp.malBox); l.push_back (&rp.taktBox); l.push_back (&rp.dice);
+        }
         demoLocked = l;
         const auto tip = sprak::trU ("Finns i fullversionen");
         for (auto* c : demoLocked)
@@ -551,7 +559,7 @@ private:
         }
         allt.setVisible (false);
         buyBtn.setButtonText (sprak::trU ("KÖP FULLVERSION"));
-        buyBtn.setTooltip (sprak::trU ("Lås upp allt i LÄCKAGET: alla rattar, 321 lägen och tärningarna"));
+        buyBtn.setTooltip (sprak::trU ("Lås upp allt i LÄCKAGET: alla rattar, 121 lägen och tärningarna"));
         buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
         buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
         buyBtn.onClick = [] { juce::URL (licens::kKopUrl).launchInDefaultBrowser(); };
@@ -585,21 +593,20 @@ private:
     }
 
     LackagetProcessor& proc;
-    AnlaggningView view;
-    juce::ComboBox presetBox, mediumBox, rateBox;
-    std::unique_ptr<ComboAtt> mediumAtt, rateAtt;
+    RingView ringView;
+    SparView sparView;
+    juce::ComboBox presetBox;
     juce::TextButton prev, next, buyBtn;
-    DiceButton allt { sprak::trU ("Slumpa en helt ny anläggning"), "ALLT" };
-    DiceButton regDice { sprak::trU ("Slumpa regulatorn") };
-    Knob mix, ut, behorighet, hunting, last;
-    std::array<std::unique_ptr<StagePanel>, 6> stages;
-    Meter grMeter { "GR", sodium }, rpmMeter { "MOTOR", larmRod };
-    NodstoppButton stopBtn;
-    std::unique_ptr<ButtonAtt> stopAtt;
+    DiceButton allt { sprak::trU ("Slumpa en helt ny glidning"), "ALLT" };
+    DiceButton glidDice { sprak::trU ("Slumpa GLID") };
+    Knob mix, ut, grepp, accent, accMon, stok, eko, fro;
+    std::array<std::unique_ptr<RingPanel>, kNumRingar> rings;
+    LasButton lasBtn;
+    std::unique_ptr<ButtonAtt> lasAtt;
     std::vector<juce::Component*> demoLocked;
     std::unique_ptr<AboutOverlay> about;
     juce::TooltipWindow tips { this, 600 };
-    juce::Rectangle<int> viewArea, regArea, logoArea, hintArea;
+    juce::Rectangle<int> ringArea, sparArea, glidArea, logoArea, hintArea;
 };
 
 //==============================================================================
@@ -639,7 +646,7 @@ void LackagetEditor::resized()
 {
     content->setBounds (getLocalBounds());
     sprakKnapp.setTransform (juce::AffineTransform());
-    sprakKnapp.setBounds (18 + 340, 8 + 4, 38, 14);
+    sprakKnapp.setBounds (18 + 350, 8 + 4, 38, 14);
     licensRuta.setBounds (getLocalBounds());
     licensRuta.toFront (false);
 }

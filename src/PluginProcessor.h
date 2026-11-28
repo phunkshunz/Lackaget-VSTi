@@ -29,10 +29,10 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return juce::String::fromUTF8 (isDemo ? u8"LÄCKAGET DEMO" : u8"LÄCKAGET"); }
-    bool acceptsMidi() const override { return true; }      // MIDI-noter trycker NÖDSTOPP
+    bool acceptsMidi() const override { return true; }      // en hållen MIDI-not = LÅS
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.5; }
+    double getTailLengthSeconds() const override { return 2.0; }
 
     int getNumPrograms() override;
     int getCurrentProgram() override;
@@ -46,16 +46,17 @@ public:
     // presets och tärningar (anropas från panelen)
     void applyPreset (int index);
     void randomiseAll();
-    void randomiseSection (int section);   // 0 regulator, 1 kompressor, 2 ventil, 3 förångare, 4 siktglas, 5 nödstopp
+    void randomiseRing (int ring);
+    void randomiseGlid();
     std::atomic<int> currentPreset { 0 };
 
     juce::AudioProcessorValueTreeState apvts;
 
     // till panelen (läses från GUI-tråden)
-    std::atomic<uint32_t> larm { 0 };
-    std::atomic<float> tryck { 0.f }, borvarde { 0.f }, ventilLage { 0.f }, motorVarv { 1.f }, grDb { 0.f };
-    std::atomic<int> storningNu { -1 };
-    std::atomic<bool> nodstoppNu { false };
+    struct RingVisAtomic { std::atomic<float> phi { 0 }, q { 0 }, env { 0 }; std::atomic<int> hits { 0 }; };
+    std::array<RingVisAtomic, lackaget::kNumRingar> vis;
+    std::atomic<float> lockNu { 0 };
+    std::atomic<double> ppqNu { 0 };
 
     lackaget::Lackaget& engine() { return machine; }
 
@@ -72,10 +73,13 @@ private:
     juce::Random rnd;
 
     struct Smoothed { std::atomic<float>* raw = nullptr; juce::LinearSmoothedValue<float> v; };
-    enum { Hunting, Behorighet, Last, Ventil, Forangare, Ton, Resonans, Kompressor, Siktglas, Oljeretur, Spridning,
-           Pressostat, Mix, Ut, StoppTid, StartTid, Liv, Storning, Svans, NumSmoothed };
+    // per ring: vrid, djup, slir, drag, kant, svans. Sedan grepp, accent, stök, eko, mix, ut
+    static constexpr int kRingKnobs = 6;
+    static constexpr int NumSmoothed = lackaget::kNumRingar * kRingKnobs + 6;
     std::array<Smoothed, NumSmoothed> sm;
-    std::atomic<float> *pMedium = nullptr, *pBorvarde = nullptr, *pNodstopp = nullptr, *pSeed = nullptr;
+    struct RingInts { std::atomic<float> *steg = nullptr, *slag = nullptr, *takt = nullptr, *mal = nullptr; };
+    std::array<RingInts, lackaget::kNumRingar> ri;
+    std::atomic<float> *pAccentSlag = nullptr, *pLas = nullptr, *pSeed = nullptr;
 
     std::vector<std::pair<juce::String, float>> demoLocked;   // DEMO: låsta parametrar och deras värden
     void captureDemoLocks();

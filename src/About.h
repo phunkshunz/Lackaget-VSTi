@@ -58,8 +58,8 @@ public:
              "och rytmen som hänger efter, snubblar och ändå alltid landar på ettan.\n\n"
              "Till vardags är jag kyltekniker. Jag har hört tusentals anläggningar pendla, bubbla och skära ihop.\n\n");
         add ("LÄCKAGET", true);
-        add (" är byggd i Maskinhallen för att låta som en sådan anläggning: en regulator som aldrig riktigt hittar rätt, "
-             "i takt med musiken. Okontrollerat, men under kontroll.");
+        add (" är byggd i Maskinhallen för rytmer som läcker ut ur rutnätet: euklidiska mönster som slirar, "
+             "halkar och hittar hem igen. Okontrollerat, men under kontroll.");
         juce::TextLayout layout;
         layout.createLayout (body, (float) r.getWidth());
         layout.draw (g, r.removeFromTop ((int) layout.getHeight() + 4).toFloat());

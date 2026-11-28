@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(LACKAGET VERSION 1.1.0)
+project(LACKAGET VERSION 2.0.0)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,7 +21,7 @@ else()
     FetchContent_MakeAvailable(JUCE)
 endif()
 
-# LÄCKAGET är en effekt med MIDI in (en hållen not = NÖDSTOPP).
+# LÄCKAGET 2 (SLIRA-motorn) är en effekt med MIDI in (en hållen not = LÅS).
 # Filnamnet är LACKAGET (utan Ä) så att det funkar överallt. I pluginet heter den LÄCKAGET.
 set(PHZ_EXTRA_FORMATS "")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -53,7 +53,7 @@ juce_add_plugin(Lackaget
     IS_MIDI_EFFECT FALSE
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD FALSE
-    VST3_CATEGORIES Fx Distortion Modulation
+    VST3_CATEGORIES Fx Dynamics Modulation
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     LV2URI "${LK_LV2}"
     FORMATS VST3 AU Standalone ${PHZ_EXTRA_FORMATS})

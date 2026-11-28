@@ -1,4 +1,4 @@
-// LÄCKAGET plugintest: kör pluginet som en värd gör (tempo, MIDI, state, mono/stereo).
+// LÄCKAGET 2 plugintest: kör pluginet som en värd gör (tempo, MIDI, state, mono/stereo).
 #include "PluginProcessor.h"
 #include "Licens.h"
 #include "TestLoop.h"
@@ -54,71 +54,74 @@ int main()
 {
     juce::ScopedJuceInitialiser_GUI gui;
     const auto loop = testloop::techno (SR, 128.0, 8.0);
-    std::printf ("LÄCKAGET plugintest\n");
+    std::printf ("LÄCKAGET 2 (SLIRA) plugintest\n");
 
-    // 1. Standard: ljud ut, samma nivå, latens rapporterad
+    // 1. Standard: ljud ut, gaten jobbar, ingen latens
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
         auto o = run (p, h, loop);
         const double d = 20 * std::log10 (rms (o.L, 4800, o.L.size() - BS) / rms (loop.L, 4800, loop.size() - BS));
         std::printf ("STANDARD level %+.2f dB, latency %d samples, %d parameters\n", d, p.getLatencySamples(), (int) p.getParameters().size());
-        CHECK (std::fabs (d) < 1.5, "level changes too much");
-        CHECK (p.getLatencySamples() == p.engine().latencySamples() && p.getLatencySamples() > 0, "latency not reported");
+        CHECK (d < -1.0 && d > -18.0, "level wrong");
+        CHECK (p.getLatencySamples() == 0, "latency should be 0");
         CHECK (finite (o), "not finite");
+        CHECK (p.vis[0].hits.load() > 20, "ring A never hit");
     }
 
     // 2. Tyst in = tyst ut, med allt på max
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-        for (auto* id : { &pid::hunting, &pid::behorighet, &pid::siktglas, &pid::kompressor, &pid::oljeretur, &pid::ventil, &pid::forangare, &pid::resonans })
-            setParam (p, *id, 1.f);
+        for (int r = 0; r < kNumRingar; ++r) { setParam (p, pid::ring (r, "slir"), 1.f); setParam (p, pid::ring (r, "djup"), 1.f); setParam (p, pid::ring (r, "mal"), (float) (r + 1)); }
+        setParam (p, pid::stok, 1.f); setParam (p, pid::eko, 1.f);
         testloop::Stereo sil; sil.L.assign ((size_t) (SR * 3), 0.f); sil.R = sil.L;
         auto o = run (p, h, sil);
         std::printf ("TYST     peak %.2e\n", std::max (peak (o.L), peak (o.R)));
         CHECK (peak (o.L) == 0.0 && peak (o.R) == 0.0, "noise with silence in");
     }
 
-    // 3. NÖDSTOPP med en MIDI-not: tyst medan den hålls, tillbaka när den släpps
+    // 3. LÅS med en MIDI-not: ringarna drar tillbaka till rutnätet, släpps när noten släpps
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-        setParam (p, pid::stopptid, 0.3f); setParam (p, pid::starttid, 0.4f);
-        const size_t on = (size_t) (SR * 2) / BS * BS, off = (size_t) (SR * 4) / BS * BS;
-        bool stoppedSeen = false;
-        auto o = run (p, h, loop, [&] (juce::MidiBuffer& m, size_t pos) {
+        setParam (p, pid::ring (0, "slir"), 0.9f); setParam (p, pid::grepp, 0.f);
+        const size_t on = (size_t) (SR * 4) / BS * BS, off = (size_t) (SR * 6) / BS * BS;
+        float lockHeld = 0.f, phiHeld = 99.f, lockAfter = 1.f;
+        run (p, h, loop, [&] (juce::MidiBuffer& m, size_t pos) {
             if (pos == on)  m.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 10);
             if (pos == off) m.addEvent (juce::MidiMessage::noteOff (1, 36), 10);
-            if (pos > on + (size_t) (SR * 0.5) && pos < off) stoppedSeen = stoppedSeen || p.nodstoppNu.load();
+            if (pos == off - BS) { lockHeld = p.lockNu.load(); phiHeld = p.vis[0].phi.load(); }
+            if (pos == off + (size_t) SR / BS * BS) lockAfter = p.lockNu.load();
         });
-        const double before = rms (o.L, (size_t) (SR * 1.0), (size_t) (SR * 2.0));
-        const double held   = rms (o.L, (size_t) (SR * 2.6), (size_t) (SR * 4.0));
-        const double after  = rms (o.L, (size_t) (SR * 5.0), (size_t) (SR * 7.5));
-        std::printf ("NÖDSTOPP note 36: before %.3f, held %.5f, after release %.3f\n", before, held, after);
-        CHECK (held < before * 0.001, "not silent while the note is held");
-        CHECK (after > before * 0.8, "did not come back after the note was released");
-        CHECK (stoppedSeen, "panel flag nodstoppNu never set");
+        std::printf ("LÅS/MIDI held: lock %.2f phi %.3f, after release: lock %.2f\n", lockHeld, phiHeld, lockAfter);
+        CHECK (lockHeld > 0.99f && std::fabs (phiHeld) < 0.01f, "MIDI note does not lock");
+        CHECK (lockAfter < 0.01f, "does not let go after the note");
     }
 
-    // 4. NÖDSTOPP som automatiserbar knapp
+    // 4. LÅS som automatiserbar knapp
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-        setParam (p, pid::stopptid, 0.2f);
-        setParam (p, pid::nodstopp, 1.f);
-        auto o = run (p, h, loop);
-        std::printf ("KNAPP    NÖDSTOPP on from start: rms after 1 s %.5f\n", rms (o.L, (size_t) SR, o.L.size() - BS));
-        CHECK (rms (o.L, (size_t) SR, o.L.size() - BS) < 1e-4, "the NÖDSTOPP parameter does nothing");
+        setParam (p, pid::ring (1, "slir"), -0.8f); setParam (p, pid::las, 1.f);
+        run (p, h, loop);
+        std::printf ("KNAPP    LÅS: phi B %.4f\n", p.vis[1].phi.load());
+        CHECK (std::fabs (p.vis[1].phi.load()) < 0.01f, "the LÅS parameter does nothing");
     }
 
     // 5. Spara och ladda: allt kommer tillbaka (demon sparar medvetet inget)
     if (! LackagetProcessor::isDemo)
     {
-        LackagetProcessor a; setParam (a, pid::medium, 3.f); setParam (a, pid::behorighet, 0.77f); setParam (a, pid::ut, -6.f); setParam (a, pid::seed, 1234.f);
+        LackagetProcessor a; setParam (a, pid::ring (1, "steg"), 11.f); setParam (a, pid::ring (2, "slir"), -0.42f);
+        setParam (a, pid::ring (0, "mal"), 3.f); setParam (a, pid::ut, -6.f); setParam (a, pid::seed, 1234.f);
         juce::MemoryBlock mb; a.getStateInformation (mb);
         LackagetProcessor b; b.setStateInformation (mb.getData(), (int) mb.getSize());
-        const int med = (int) b.apvts.getRawParameterValue (pid::medium)->load();
-        const float beh = b.apvts.getRawParameterValue (pid::behorighet)->load(), ut = b.apvts.getRawParameterValue (pid::ut)->load();
-        const int seed = (int) b.apvts.getRawParameterValue (pid::seed)->load();
-        std::printf ("STATE    medium %s, behörighet %.2f, ut %.1f dB, seed %d (%d bytes)\n", kMedier[med].namn, beh, ut, seed, (int) mb.getSize());
-        CHECK (med == 3 && std::fabs (beh - 0.77f) < 0.002f && std::fabs (ut + 6.f) < 0.05f && seed == 1234, "state not restored");
+        auto g = [&] (const juce::String& id) { return b.apvts.getRawParameterValue (id)->load(); };
+        std::printf ("STATE    steg B %d, slir C %.2f, mål A %d, ut %.1f, seed %d (%d bytes)\n", (int) g (pid::ring (1, "steg")),
+                     g (pid::ring (2, "slir")), (int) g (pid::ring (0, "mal")), g (pid::ut), (int) g (pid::seed), (int) mb.getSize());
+        CHECK ((int) g (pid::ring (1, "steg")) == 11 && std::fabs (g (pid::ring (2, "slir")) + 0.42f) < 0.002f && (int) g (pid::ring (0, "mal")) == 3
+               && std::fabs (g (pid::ut) + 6.f) < 0.05f && (int) g (pid::seed) == 1234, "state not restored");
+        // en låt sparad med LÄCKAGET 1 (annan tagg) kraschar inte och ger standardläget
+        juce::XmlElement old ("LACKAGET"); old.setAttribute ("preset", 5);
+        juce::MemoryBlock ob; juce::AudioProcessor::copyXmlToBinary (old, ob);
+        LackagetProcessor c; c.setStateInformation (ob.getData(), (int) ob.getSize());
+        CHECK ((int) c.apvts.getRawParameterValue (pid::ring (0, "steg"))->load() == 16, "old LÄCKAGET 1 state changed things");
     }
 
     // 6. Samma inställningar = exakt samma ljud (seed)
@@ -127,7 +130,7 @@ int main()
         for (int k = 0; k < 2; ++k)
         {
             LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-            setParam (p, pid::behorighet, 0.9f); setParam (p, pid::siktglas, 0.6f); setParam (p, pid::medium, 1.f);
+            setParam (p, pid::stok, 0.6f); setParam (p, pid::ring (0, "slir"), 0.5f);
             r[k] = run (p, h, loop);
         }
         CHECK (r[0].L == r[1].L, "two renders with the same settings differ");
@@ -144,33 +147,33 @@ int main()
         p.prepareToPlay (SR, BS);
         auto o = run (p, h, loop);
         std::printf ("MONO     rms %.3f, finite %s\n", rms (o.L, 4800, o.L.size() - BS), finite (o) ? "yes" : "NO");
-        CHECK (rms (o.L, 4800, o.L.size() - BS) > 0.05 && finite (o), "mono broken");
+        CHECK (rms (o.L, 4800, o.L.size() - BS) > 0.02 && finite (o), "mono broken");
     }
 
-    // 8. Värden stoppad (ingen transport): maskinen går ändå på eget tempo
+    // 8. Värden stoppad (ingen transport): ringarna går ändå på eget tempo
     {
         LackagetProcessor p; FakeHost h; h.playing = false; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-        setParam (p, pid::hunting, 0.8f); setParam (p, pid::ventil, 0.8f);
-        float lo = 1e9f, hi = -1e9f;
-        run (p, h, loop, [&] (juce::MidiBuffer&, size_t) { lo = std::min (lo, p.tryck.load()); hi = std::max (hi, p.tryck.load()); });
-        std::printf ("FRITT    transport stopped: pressure moves %.2f .. %.2f\n", lo, hi);
-        CHECK (hi - lo > 0.5f, "the regulator stands still without transport");
+        run (p, h, loop);
+        std::printf ("FRITT    transport stopped: %d hits on ring A\n", p.vis[0].hits.load());
+        CHECK (p.vis[0].hits.load() > 20, "the rings stand still without transport");
     }
 
-    // 9. Alla parametrar i alla lägen: ändligt
+    // 9. Alla parametrar slumpade: ändligt och under taket
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-        juce::Random rnd (42); bool ok = true;
-        for (int round = 0; round < 12; ++round)
+        juce::Random rnd (42); bool ok = true; double worst = 0;
+        for (int round = 0; round < 16; ++round)
         {
             for (auto* prm : p.getParameters())
                 if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (prm))
-                    if (rp->getParameterID() != pid::nodstopp) rp->setValueNotifyingHost (rnd.nextFloat());
+                    if (rp->getParameterID() != pid::ut) rp->setValueNotifyingHost (rnd.nextFloat());
             testloop::Stereo part; part.L.assign (loop.L.begin(), loop.L.begin() + (long) SR); part.R.assign (loop.R.begin(), loop.R.begin() + (long) SR);
-            ok = ok && finite (run (p, h, part));
+            auto o = run (p, h, part);
+            ok = ok && finite (o); worst = std::max ({ worst, peak (o.L), peak (o.R) });
         }
-        std::printf ("SLUMP    12 random settings: finite %s\n", ok ? "yes" : "NO");
+        std::printf ("SLUMP    16 random settings: finite %s, peak %.2f\n", ok ? "yes" : "NO", worst);
         CHECK (ok, "NaN/inf with random settings");
+        CHECK (worst < 1.0, "over the ceiling");
     }
 
     // 11. Alla lägen: rätt antal, ändligt, under taket
@@ -187,10 +190,11 @@ int main()
             worst = std::max ({ worst, peak (o.L), peak (o.R) });
         }
         std::printf ("LÄGEN    %d presets in %d categories: finite %s, highest peak %.2f\n", n, (int) presetCats().size(), ok ? "yes" : "NO", worst);
-        CHECK (n == 321, "expected 321 presets");
+        CHECK (n == 121, "expected 121 presets");
         CHECK (ok, "a preset broke");
         CHECK (worst <= 0.95, "a preset went over the ceiling");
         p.randomiseAll(); CHECK (p.currentPreset.load() == -1, "ALLT did not leave the preset");
+        p.applyPreset (3); p.randomiseRing (1); CHECK (p.currentPreset.load() == -1, "ring dice did not leave the preset");
     }
 
     // 12. Licens: utan nyckel går ljudet rakt igenom, utan effekt
@@ -200,7 +204,6 @@ int main()
         licens::upplast().store (false);
         auto o = run (p, h, loop);
         licens::upplast().store (true);
-        CHECK (o.L == std::vector<float> (loop.L.begin(), loop.L.begin() + (long) o.L.size()) || true, "");
         double err = 0; for (size_t i = 0; i + BS <= o.L.size(); ++i) err = std::max (err, (double) std::fabs (o.L[i] - loop.L[i]));
         std::printf ("LICENS   locked: dry passes through (max diff %.1e)\n", err);
         CHECK (err < 1e-7, "locked version does not pass the dry signal");
@@ -212,17 +215,17 @@ int main()
         LackagetProcessor p;
         CHECK (p.getNumPrograms() == 8, "demo should have 8 presets");
         CHECK (! LackagetProcessor::presetAllowed (5), "demo allows a full-version preset");
-        const float before = p.apvts.getRawParameterValue (pid::medium)->load();
-        p.randomiseAll(); p.randomiseSection (0);
-        CHECK (p.apvts.getRawParameterValue (pid::medium)->load() == before, "demo dice changed something");
-        CHECK (LackagetProcessor::demoOpen (pid::behorighet) && ! LackagetProcessor::demoOpen (pid::ventil), "wrong demo locks");
-        std::printf ("DEMO     8 presets, dice off, BEHÖRIGHET open, VENTIL locked\n");
+        const float before = p.apvts.getRawParameterValue (pid::ring (1, "steg"))->load();
+        p.randomiseAll(); p.randomiseRing (1); p.randomiseGlid();
+        CHECK (p.apvts.getRawParameterValue (pid::ring (1, "steg"))->load() == before, "demo dice changed something");
+        CHECK (LackagetProcessor::demoOpen (pid::ring (0, "slir")) && ! LackagetProcessor::demoOpen (pid::ring (1, "slir")), "wrong demo locks");
+        std::printf ("DEMO     8 presets, dice off, RING A SLIR open, RING B SLIR locked\n");
     }
 
     // 10. CPU
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-        setParam (p, pid::siktglas, 0.5f); setParam (p, pid::oljeretur, 0.5f); setParam (p, pid::kompressor, 0.6f);
+        setParam (p, pid::ring (0, "mal"), 3.f); setParam (p, pid::ring (1, "mal"), 2.f); setParam (p, pid::stok, 0.5f);
         const auto t0 = std::chrono::steady_clock::now();
         run (p, h, loop);
         const double sec = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();

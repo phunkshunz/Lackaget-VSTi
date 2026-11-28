@@ -1,16 +1,15 @@
 #pragma once
-// LÄCKAGET: presets. 16 driftlägen x 20 köldmedier + fabriksinställningen = 321 lägen.
-// Varje läge räknas fram ur en mall och ett eget frö, så de är alltid exakt samma.
+// LÄCKAGET 2 (SLIRA-motorn): presets. 12 lägen x 10 underlag + fabriksinställningen = 121.
+// Varje preset räknas fram ur en mall och ett eget frö, så de är alltid exakt samma.
 #include "Lackaget.h"
 #include <string>
 #include <vector>
 
 namespace lackaget {
 
-// smeknamn i listan
-inline constexpr const char* kSmeknamn[] = { "Bil-AC", "CO2", "Propan", "Ammoniak", "Frysdisk", "Värmepump", "Ny VP",
-    "Ny bil", "Kylskåp", "Freon", "1960", "Glid", "Butik", "Chiller", "Propylen", "Kaskad", "Kylrum", "Vatten", "Halon", "Etan" };
-static_assert (sizeof (kSmeknamn) / sizeof (kSmeknamn[0]) == (size_t) kNumMedier, "ett smeknamn per köldmedium");
+// underlaget man slirar på: ett namn per variant
+inline constexpr const char* kUnderlag[] = { "BLANKIS", "OLJA", "GRUS", "SNÖSLASK", "SÅPA", "LERA", "DIESEL", "DAGG", "FROST", "KONDENS" };
+constexpr int kNumUnderlag = (int) (sizeof (kUnderlag) / sizeof (kUnderlag[0]));
 
 struct Preset
 {
@@ -20,90 +19,155 @@ struct Preset
 
 struct Range { float lo, hi; };
 
+struct RingMall
+{
+    std::vector<int> steg;   // väljs bland dessa
+    Range tathet;            // slag = steg * täthet
+    std::vector<int> takt;
+    int mal;
+    Range djup, slir, drag, kant, svans;   // slir: storlek, tecknet slumpas
+};
+
 struct Mall
 {
     const char* cat;
-    std::vector<int> rates;
-    Range hunting, beh, last, ventil, forangare, ton, resonans, kompressor, siktglas, oljeretur, spridning;
-    Range liv { .15f, .35f }, storning { .00f, .15f }, svans { .00f, .20f };   // 1.1: lite liv i alla lägen
+    RingMall r[kNumRingar];
+    Range grepp, accent, stok, eko;
+    std::vector<int> accentSlag;
 };
 
 inline const std::vector<Mall>& mallar()
 {
     using R = Range;
     static const std::vector<Mall> m = {
-        //  kategori            börvärden                hunting       behörighet    last          ventil        förångare     ton           resonans      kompressor    siktglas      oljeretur     spridning
-        { "SERVICE",          { 1, 2 },          R{.20f,.40f}, R{.00f,.15f}, R{.20f,.40f}, R{.15f,.30f}, R{.20f,.40f}, R{.80f,1.0f}, R{.10f,.30f}, R{.10f,.30f}, R{.00f,.08f}, R{.00f,.10f}, R{.30f,.50f} },
-        { "NATTSKIFT",        { 1 },             R{.35f,.50f}, R{.20f,.40f}, R{.30f,.50f}, R{.25f,.40f}, R{.35f,.50f}, R{.65f,.85f}, R{.25f,.40f}, R{.25f,.45f}, R{.08f,.15f}, R{.10f,.25f}, R{.40f,.60f} },
-        { "DUBTECHNO",        { 0, 7, 6 },       R{.40f,.60f}, R{.15f,.35f}, R{.30f,.50f}, R{.30f,.50f}, R{.50f,.80f}, R{.45f,.65f}, R{.35f,.60f}, R{.20f,.40f}, R{.05f,.15f}, R{.05f,.20f}, R{.60f,.90f} },
-        { "SLÄP",             { 2, 1 },          R{.25f,.45f}, R{.10f,.30f}, R{.20f,.40f}, R{.10f,.25f}, R{.20f,.40f}, R{.75f,.95f}, R{.15f,.30f}, R{.20f,.40f}, R{.03f,.10f}, R{.40f,.80f}, R{.30f,.50f} },
-        { "FILTERHAVERI",     { 2, 4, 5 },       R{.60f,.90f}, R{.30f,.60f}, R{.40f,.60f}, R{.15f,.35f}, R{.70f,1.0f}, R{.35f,.60f}, R{.55f,.85f}, R{.20f,.45f}, R{.05f,.15f}, R{.00f,.20f}, R{.40f,.70f} },
-        { "FLASHGAS",         { 1, 2 },          R{.40f,.70f}, R{.40f,.70f}, R{.40f,.70f}, R{.20f,.40f}, R{.30f,.50f}, R{.60f,.85f}, R{.20f,.40f}, R{.20f,.40f}, R{.50f,.90f}, R{.05f,.25f}, R{.40f,.70f} },
-        { "KOMPRESSORHAVERI", { 1, 2, 4 },       R{.40f,.70f}, R{.40f,.80f}, R{.60f,.90f}, R{.20f,.40f}, R{.30f,.50f}, R{.60f,.90f}, R{.20f,.40f}, R{.70f,1.0f}, R{.10f,.25f}, R{.05f,.20f}, R{.30f,.50f} },
-        { "LÄRLING",          { 2, 5, 3 },       R{.70f,1.0f}, R{.80f,1.0f}, R{.40f,.80f}, R{.40f,.80f}, R{.40f,.80f}, R{.45f,.80f}, R{.30f,.60f}, R{.30f,.70f}, R{.20f,.50f}, R{.10f,.40f}, R{.50f,.90f} },
-        { "ISBILDNING",       { 7, 0 },          R{.50f,.80f}, R{.20f,.40f}, R{.20f,.40f}, R{.50f,.80f}, R{.50f,.80f}, R{.30f,.50f}, R{.30f,.55f}, R{.10f,.30f}, R{.10f,.30f}, R{.00f,.15f}, R{.60f,.90f} },
-        { "HÖGTRYCK",         { 3, 5 },          R{.70f,1.0f}, R{.30f,.60f}, R{.40f,.70f}, R{.30f,.60f}, R{.40f,.70f}, R{.55f,.80f}, R{.30f,.60f}, R{.40f,.70f}, R{.10f,.25f}, R{.00f,.15f}, R{.40f,.70f} },
-        { "VÄRMEBÖLJA",       { 1, 6 },          R{.40f,.60f}, R{.30f,.60f}, R{.80f,1.0f}, R{.30f,.60f}, R{.30f,.60f}, R{.55f,.80f}, R{.20f,.45f}, R{.40f,.70f}, R{.10f,.30f}, R{.10f,.30f}, R{.40f,.70f} },
-        { "TRANSKRITISK",     { 4, 5 },          R{.80f,1.0f}, R{.50f,.80f}, R{.50f,.80f}, R{.40f,.70f}, R{.50f,.80f}, R{.45f,.70f}, R{.40f,.70f}, R{.30f,.60f}, R{.20f,.50f}, R{.05f,.30f}, R{.50f,.90f} },
-        // 1.1: levande stök. Anläggningen lever sitt eget liv inom ramar. Sista tre: liv, störning, svans
-        { "LEVANDE",          { 1, 2 },          R{.30f,.50f}, R{.10f,.25f}, R{.30f,.50f}, R{.20f,.35f}, R{.35f,.55f}, R{.60f,.80f}, R{.25f,.45f}, R{.20f,.40f}, R{.05f,.15f}, R{.05f,.20f}, R{.40f,.70f},
-                                                 R{.55f,.85f}, R{.10f,.25f}, R{.15f,.35f} },
-        { "BUBBEL",           { 2, 5 },          R{.35f,.55f}, R{.20f,.40f}, R{.30f,.50f}, R{.20f,.40f}, R{.40f,.60f}, R{.55f,.80f}, R{.30f,.50f}, R{.20f,.40f}, R{.25f,.50f}, R{.05f,.20f}, R{.50f,.80f},
-                                                 R{.40f,.70f}, R{.40f,.65f}, R{.25f,.45f} },
-        { "SERVICEBESÖK",     { 1, 6, 0 },       R{.30f,.50f}, R{.20f,.40f}, R{.30f,.50f}, R{.25f,.45f}, R{.45f,.70f}, R{.50f,.75f}, R{.30f,.55f}, R{.15f,.35f}, R{.05f,.15f}, R{.10f,.25f}, R{.60f,.90f},
-                                                 R{.30f,.55f}, R{.25f,.45f}, R{.45f,.75f} },
-        { "SKIFTBYTE",        { 2, 4, 1 },       R{.45f,.70f}, R{.35f,.60f}, R{.40f,.60f}, R{.25f,.45f}, R{.45f,.70f}, R{.50f,.75f}, R{.35f,.60f}, R{.30f,.50f}, R{.10f,.25f}, R{.10f,.30f}, R{.40f,.70f},
-                                                 R{.70f,1.0f}, R{.55f,.85f}, R{.20f,.40f} },
+        { "GRUNDGATE", {
+            { { 16 },         R{.30f,.45f}, { 2 },    MalVolym, R{.85f,1.f}, R{.05f,.25f}, R{-.1f,.1f},  R{.55f,.8f}, R{.25f,.45f} },
+            { { 12, 13, 14 }, R{.25f,.35f}, { 2 },    MalPan,   R{.5f,.8f},  R{.05f,.20f}, R{0.f,.25f},  R{.4f,.6f},  R{.4f,.6f} },
+            { { 7, 9 },       R{.30f,.45f}, { 4 },    MalSmuts, R{.2f,.45f}, R{.10f,.30f}, R{-.15f,.1f}, R{.6f,.9f},  R{.2f,.4f} } },
+          R{.3f,.5f}, R{.25f,.45f}, R{0.f,.08f}, R{.3f,.5f}, { 4, 5 } },
+        { "DUBGATE", {
+            { { 16, 12 },     R{.25f,.40f}, { 4, 3 }, MalVolym, R{.6f,.85f}, R{.05f,.20f}, R{0.f,.3f},   R{.2f,.45f}, R{.6f,.9f} },
+            { { 9, 11 },      R{.20f,.35f}, { 4 },    MalEko,   R{.6f,1.f},  R{.10f,.30f}, R{-.1f,.2f},  R{.3f,.5f},  R{.4f,.7f} },
+            { { 13, 7 },      R{.25f,.40f}, { 2 },    MalPan,   R{.4f,.7f},  R{.05f,.20f}, R{0.f,.2f},   R{.3f,.5f},  R{.5f,.8f} } },
+          R{.2f,.45f}, R{.15f,.35f}, R{0.f,.1f}, R{.55f,.85f}, { 3, 4 } },
+        { "HALKA", {
+            { { 16 },         R{.30f,.50f}, { 2 },    MalVolym, R{.8f,1.f},  R{.35f,.65f}, R{-.2f,.2f},  R{.5f,.8f},  R{.25f,.5f} },
+            { { 13, 11 },     R{.25f,.40f}, { 2 },    MalPan,   R{.6f,.9f},  R{.30f,.60f}, R{-.2f,.2f},  R{.4f,.6f},  R{.4f,.6f} },
+            { { 7, 5 },       R{.35f,.60f}, { 4, 2 }, MalSmuts, R{.3f,.6f},  R{.40f,.75f}, R{-.2f,.2f},  R{.6f,.9f},  R{.2f,.4f} } },
+          R{0.f,.2f}, R{.2f,.4f}, R{0.f,.1f}, R{.3f,.5f}, { 4, 5, 6 } },
+        { "BLANKIS", {
+            { { 16 },         R{.30f,.45f}, { 2 },    MalVolym, R{.85f,1.f}, R{.55f,.9f},  R{-.1f,.1f},  R{.6f,.85f}, R{.25f,.45f} },
+            { { 12, 13 },     R{.25f,.40f}, { 2 },    MalPan,   R{.6f,.9f},  R{.45f,.8f},  R{-.1f,.2f},  R{.4f,.6f},  R{.4f,.6f} },
+            { { 7, 9 },       R{.30f,.45f}, { 4 },    MalSmuts, R{.3f,.55f}, R{.50f,.9f},  R{-.1f,.1f},  R{.6f,.9f},  R{.2f,.4f} } },
+          R{.75f,1.f}, R{.25f,.45f}, R{0.f,.06f}, R{.3f,.5f}, { 4, 5 } },
+        { "POLYRYTM", {
+            { { 11, 13, 15 }, R{.30f,.45f}, { 2 },    MalVolym, R{.8f,1.f},  R{.05f,.25f}, R{-.1f,.1f},  R{.55f,.8f}, R{.3f,.5f} },
+            { { 5, 7 },       R{.40f,.60f}, { 2, 4 }, MalPan,   R{.6f,.9f},  R{.05f,.25f}, R{0.f,.2f},   R{.4f,.6f},  R{.4f,.6f} },
+            { { 9, 10 },      R{.30f,.45f}, { 4 },    MalSmuts, R{.3f,.6f},  R{.05f,.30f}, R{-.1f,.1f},  R{.6f,.9f},  R{.2f,.4f} } },
+          R{.3f,.6f}, R{.3f,.5f}, R{0.f,.08f}, R{.3f,.5f}, { 3, 5, 7 } },
+        { "TRIOLER", {
+            { { 12, 9 },      R{.30f,.50f}, { 1 },    MalVolym, R{.8f,1.f},  R{.05f,.25f}, R{-.1f,.1f},  R{.55f,.8f}, R{.3f,.5f} },
+            { { 8, 10 },      R{.30f,.45f}, { 3 },    MalPan,   R{.5f,.8f},  R{.05f,.25f}, R{0.f,.2f},   R{.4f,.6f},  R{.4f,.6f} },
+            { { 7, 5 },       R{.30f,.50f}, { 2 },    MalEko,   R{.4f,.7f},  R{.05f,.25f}, R{-.1f,.1f},  R{.5f,.8f},  R{.3f,.5f} } },
+          R{.3f,.6f}, R{.3f,.5f}, R{0.f,.08f}, R{.35f,.6f}, { 4, 6 } },
+        { "STAMNING", {
+            { { 32, 24 },     R{.25f,.45f}, { 0 },    MalVolym, R{.85f,1.f}, R{.10f,.35f}, R{-.15f,.15f}, R{.8f,1.f}, R{.1f,.25f} },
+            { { 16 },         R{.30f,.45f}, { 2 },    MalPan,   R{.6f,.9f},  R{.10f,.30f}, R{0.f,.2f},   R{.6f,.8f},  R{.2f,.4f} },
+            { { 11, 13 },     R{.25f,.40f}, { 2 },    MalSmuts, R{.4f,.7f},  R{.10f,.40f}, R{-.1f,.1f},  R{.8f,1.f},  R{.1f,.3f} } },
+          R{.3f,.6f}, R{.3f,.55f}, R{.1f,.3f}, R{.2f,.4f}, { 5, 6, 7 } },
+        { "SMUTSIG", {
+            { { 16 },         R{.40f,.60f}, { 2 },    MalSmuts, R{.6f,.9f},  R{.10f,.35f}, R{-.1f,.15f}, R{.7f,1.f},  R{.25f,.5f} },
+            { { 7, 11 },      R{.30f,.50f}, { 2, 4 }, MalSmuts, R{.5f,.8f},  R{.15f,.40f}, R{-.1f,.15f}, R{.7f,1.f},  R{.2f,.45f} },
+            { { 16, 12 },     R{.35f,.50f}, { 2 },    MalVolym, R{.5f,.8f},  R{.05f,.25f}, R{0.f,.2f},   R{.5f,.7f},  R{.35f,.6f} } },
+          R{.3f,.6f}, R{.35f,.6f}, R{0.f,.12f}, R{.2f,.4f}, { 4, 5 } },
+        { "EKOKAMMARE", {
+            { { 16, 13 },     R{.20f,.35f}, { 2 },    MalEko,   R{.7f,1.f},  R{.10f,.35f}, R{-.1f,.2f},  R{.5f,.8f},  R{.25f,.5f} },
+            { { 9, 7 },       R{.25f,.45f}, { 4, 2 }, MalEko,   R{.5f,.8f},  R{.10f,.35f}, R{-.1f,.2f},  R{.5f,.8f},  R{.25f,.5f} },
+            { { 16 },         R{.40f,.60f}, { 2 },    MalVolym, R{.4f,.7f},  R{.05f,.20f}, R{0.f,.15f},  R{.4f,.6f},  R{.5f,.8f} } },
+          R{.2f,.5f}, R{.25f,.45f}, R{0.f,.08f}, R{.6f,.95f}, { 3, 4, 5 } },
+        { "PINGPONG", {
+            { { 16 },         R{.35f,.55f}, { 2 },    MalPan,   R{.8f,1.f},  R{.10f,.35f}, R{0.f,.25f},  R{.5f,.8f},  R{.35f,.6f} },
+            { { 11, 13 },     R{.25f,.40f}, { 2, 4 }, MalPan,   R{.6f,.9f},  R{.15f,.40f}, R{-.2f,.2f},  R{.5f,.8f},  R{.35f,.6f} },
+            { { 16, 12 },     R{.30f,.45f}, { 2 },    MalVolym, R{.5f,.8f},  R{.05f,.20f}, R{0.f,.15f},  R{.5f,.7f},  R{.4f,.6f} } },
+          R{.3f,.6f}, R{.25f,.45f}, R{0.f,.08f}, R{.3f,.55f}, { 4, 5 } },
+        { "STÖKIGT", {
+            { { 16, 15 },     R{.35f,.55f}, { 2, 0 }, MalVolym, R{.8f,1.f},  R{.20f,.50f}, R{-.3f,.3f},  R{.6f,.9f},  R{.2f,.45f} },
+            { { 13, 11 },     R{.30f,.50f}, { 2 },    MalPan,   R{.6f,.9f},  R{.20f,.50f}, R{-.3f,.3f},  R{.5f,.8f},  R{.3f,.5f} },
+            { { 7, 9 },       R{.35f,.55f}, { 2, 4 }, MalSmuts, R{.4f,.7f},  R{.20f,.50f}, R{-.3f,.3f},  R{.7f,1.f},  R{.2f,.4f} } },
+          R{.1f,.5f}, R{.3f,.6f}, R{.35f,.7f}, R{.3f,.55f}, { 5, 6, 7 } },
+        { "MINIMAL", {
+            { { 16 },         R{.25f,.40f}, { 2 },    MalVolym, R{.35f,.6f}, R{.05f,.20f}, R{0.f,.2f},   R{.4f,.6f},  R{.45f,.7f} },
+            { { 13, 11 },     R{.20f,.35f}, { 2 },    MalPan,   R{.25f,.5f}, R{.05f,.20f}, R{0.f,.2f},   R{.3f,.5f},  R{.5f,.7f} },
+            { { 7, 5 },       R{.30f,.45f}, { 4 },    MalEko,   R{.25f,.5f}, R{.05f,.25f}, R{-.1f,.1f},  R{.4f,.6f},  R{.3f,.5f} } },
+          R{.4f,.7f}, R{.15f,.3f}, R{0.f,.06f}, R{.3f,.5f}, { 3, 4 } },
     };
     return m;
 }
 
-inline Settings fromMall (const Mall& t, int medium, uint32_t seed)
+struct Fro
 {
-    Rng r (seed);
-    auto pick = [&] (Range x) { return x.lo + (x.hi - x.lo) * r.uni(); };
+    uint32_t a, b; int n = 0;
+    float f() { return hashF (a, b, (uint32_t) n++); }
+    float in (Range r) { return r.lo + (r.hi - r.lo) * f(); }
+    template <typename T> T pick (const std::vector<T>& v) { return v[(size_t) std::min ((int) v.size() - 1, (int) (f() * (float) v.size()))]; }
+};
+
+inline Settings fromMall (const Mall& m, uint32_t seed)
+{
+    Fro r { seed * 2654435761u + 17u, 0x5115A000u };
     Settings s;
-    s.medium = medium;
-    s.borvarde = t.rates[(size_t) (r.uni() * (float) t.rates.size()) % t.rates.size()];
-    s.hunting = pick (t.hunting); s.behorighet = pick (t.beh); s.last = pick (t.last); s.ventil = pick (t.ventil);
-    s.forangare = pick (t.forangare); s.ton = pick (t.ton); s.resonans = pick (t.resonans); s.kompressor = pick (t.kompressor);
-    s.siktglas = pick (t.siktglas); s.oljeretur = pick (t.oljeretur); s.spridning = pick (t.spridning);
-    s.stopptid = 0.3f + 0.9f * r.uni(); s.starttid = 0.4f + 1.0f * r.uni();
-    s.seed = 1 + seed % 9999;
-    s.liv = pick (t.liv); s.storning = pick (t.storning); s.svans = pick (t.svans);   // sist, så de gamla värdena inte flyttas
+    for (int i = 0; i < kNumRingar; ++i)
+    {
+        const auto& rm = m.r[i];
+        auto& ring = s.ring[(size_t) i];
+        ring.steg = r.pick (rm.steg);
+        ring.slag = std::clamp ((int) std::lround ((float) ring.steg * r.in (rm.tathet)), 1, ring.steg - 1);
+        ring.takt = r.pick (rm.takt);
+        ring.mal = rm.mal;
+        ring.vrid = std::floor (r.f() * (float) ring.steg) / (float) ring.steg;
+        ring.djup = r.in (rm.djup);
+        ring.slir = r.in (rm.slir) * (r.f() < 0.5f ? -1.f : 1.f);
+        ring.drag = r.in (rm.drag);
+        ring.kant = r.in (rm.kant);
+        ring.svans = r.in (rm.svans);
+    }
+    s.grepp = r.in (m.grepp); s.accent = r.in (m.accent); s.stok = r.in (m.stok); s.eko = r.in (m.eko);
+    s.accentSlag = r.pick (m.accentSlag);
+    s.seed = 1 + (seed % 9999);
     return s;
+}
+
+inline const std::vector<std::string>& presetCats()
+{
+    static const std::vector<std::string> c = []
+    {
+        std::vector<std::string> v { "FABRIK" };
+        for (const auto& m : mallar()) v.push_back (m.cat);
+        return v;
+    }();
+    return c;
 }
 
 inline const std::vector<Preset>& presets()
 {
-    static const std::vector<Preset> all = []
+    static const std::vector<Preset> p = []
     {
         std::vector<Preset> v;
-        v.push_back ({ "START", "FABRIKSINSTÄLLNING", Settings{} });
-        const auto& ms = mallar();
-        for (size_t c = 0; c < ms.size(); ++c)
-            for (int med = 0; med < kNumMedier; ++med)
-            {
-                const uint32_t seed = (uint32_t) (c * 131 + (size_t) med * 7919 + 17);
-                v.push_back ({ ms[c].cat, std::string (kMedier[med].namn) + " " + kSmeknamn[med], fromMall (ms[c], med, seed) });
-            }
+        v.push_back ({ "FABRIK", "STANDARD", Settings() });
+        uint32_t seed = 101;
+        for (const auto& m : mallar())
+            for (int u = 0; u < kNumUnderlag; ++u)
+                v.push_back ({ m.cat, kUnderlag[u], fromMall (m, seed++) });
         return v;
     }();
-    return all;
+    return p;
 }
 
-inline std::vector<std::string> presetCats()
-{
-    std::vector<std::string> c { "START" };
-    for (const auto& m : mallar()) c.push_back (m.cat);
-    return c;
-}
-
-inline int findPreset (const char* cat, int medium)
+inline int findPreset (const std::string& cat, int underlag)
 {
     const auto& all = presets();
-    const std::string want = std::string (kMedier[medium].namn) + " " + kSmeknamn[medium];
-    for (int i = 0; i < (int) all.size(); ++i) if (all[(size_t) i].cat == cat && all[(size_t) i].name == want) return i;
+    for (int i = 0; i < (int) all.size(); ++i)
+        if (all[(size_t) i].cat == cat && all[(size_t) i].name == kUnderlag[underlag]) return i;
     return 0;
 }
 

@@ -1,19 +1,19 @@
 # MASKINHALLEN : LÄCKAGET
 
-**Phunkshunz AUDIO**: en effekt byggd som en kylanläggning som håller på att gå sönder.
+**Phunkshunz AUDIO**: tre euklidiska ringar som sakta glider av rutnätet och hittar hem igen.
 
-Ljudet går genom en kylkrets: **KOMPRESSOR** (mättnad) → **EXPANSIONSVENTIL** (svaj i tonhöjd) →
-**FÖRÅNGARE** (filter) → **SIKTGLAS** (bubblor) → **HÖGTRYCKSPRESSOSTAT** (limiter).
-Allt styrs av en medvetet felinställd regulator med dödtid. Börvärdet hoppar i takt, så pendlingen landar i groovet.
+LÄCKAGET 2 är helt ombyggd (SLIRA-motorn). Den gamla kylanläggningen (version 1) finns kvar i git-historiken.
 
-- **BEHÖRIGHET**: från *Kat 1-tekniker* (stabilt och rent) till *Lärling, fredag 15:30* (allt går sönder).
-- **KÖLDMEDIUM**: 20 medier med egen karaktär, från R744 (CO₂, nervös) till R718 (vatten, segt och djupt).
-- **VÄRMELAST**: låten själv stör regulatorn. Mycket ljud in betyder att den tappar greppet, i breaket lugnar den sig.
-- **OLJERETUR**: off-beat-16-delar kommer sent, ett släpande sväng direkt på ljudet.
-- **NÖDSTOPP / ÅTERSTART**: kompressorn varvar ner, skär ihop och startar igen (går att trigga med MIDI).
-- Tyst in = tyst ut. Allt brus i maskinen rör bara modulationen, aldrig ljudet.
+- **3 RINGAR**: egen längd (STEG), egna slag (SLAG), egen takt (1/32 till 1/4 med trioler). Olika längder ger polyrytmer.
+- **MÅL**: varje ring styr en sak: **VOLYM** (gate), **PAN**, **SMUTS** (mättning) eller **EKO** (pingpong 3/16).
+- **SLIR**: ringen vrider sig långsamt, inte i hela steg. Slagen halkar av rutnätet och hittar tillbaka.
+- **DRAG**, **KANT**, **SVANS**: vartannat steg släpar eller rusar, hård eller mjuk start, kort eller lång svans.
+- **GLID**: **GREPP** (rutnätet drar i slagen), **ACCENT** med eget glidande mönster, **STÖK** (seedat, samma varje varv), **EKO**.
+- **LÅS**: alla ringar tillbaka på rutnätet direkt. Går att trigga med en hållen MIDI-not.
+- Snurrande ringar och en spårvy som visar var slagen ligger jämfört med rutnätet.
+- Tyst in = tyst ut. Ingen latens.
 
-Status: 1.1 (13 nov): ny del LEVANDE STÖK med LIV, STÖRNING och SVANS, kompakt panel 1040 × 650. Fullversion (låst med licensnyckel) och gratis demo för Mac, Windows och Linux. 321 lägen.
+Status: 2.0 (28 nov 2026): ny motor, ny panel 1080 × 620, 121 lägen, SV/EN, tärningar på varje del. Fullversion (låst med samma licensnycklar som förut) och gratis demo för Mac, Windows och Linux.
 
 ![LÄCKAGET](docs/LACKAGET-panel.png)
 
@@ -34,6 +34,6 @@ Nya nycklar: `python3 tools/licens_gen.py --help` (nyckellistan i klartext lägg
 ## Testa motorn
 
 ```
-g++ -std=c++17 -O2 -Isrc tests/core_test.cpp -o core_test && ./core_test
+g++ -std=c++17 -O2 -Isrc -Itests tests/core_test.cpp -o core_test && ./core_test
 g++ -std=c++17 -O2 -Isrc tests/render_demo.cpp -o render_demo && ./render_demo .
 ```

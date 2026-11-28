@@ -4,20 +4,32 @@
 
 using namespace lackaget;
 
+namespace
+{
+const char* const kSmoothRing[] = { "vrid", "djup", "slir", "drag", "kant", "svans" };
+}
+
 LackagetProcessor::LackagetProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "LACKAGET", createLayout())
+      apvts (*this, nullptr, "LACKAGET2", createLayout())
 {
-    const juce::String ids[NumSmoothed] = { pid::hunting, pid::behorighet, pid::last, pid::ventil, pid::forangare, pid::ton,
-        pid::resonans, pid::kompressor, pid::siktglas, pid::oljeretur, pid::spridning, pid::pressostat, pid::mix, pid::ut,
-        pid::stopptid, pid::starttid, pid::liv, pid::storning, pid::svans };
-    for (int i = 0; i < NumSmoothed; ++i) sm[(size_t) i].raw = apvts.getRawParameterValue (ids[i]);
-    pMedium   = apvts.getRawParameterValue (pid::medium);
-    pBorvarde = apvts.getRawParameterValue (pid::borvarde);
-    pNodstopp = apvts.getRawParameterValue (pid::nodstopp);
-    pSeed     = apvts.getRawParameterValue (pid::seed);
+    int k = 0;
+    for (int r = 0; r < kNumRingar; ++r)
+    {
+        for (const auto* n : kSmoothRing) sm[(size_t) k++].raw = apvts.getRawParameterValue (pid::ring (r, n));
+        ri[(size_t) r].steg = apvts.getRawParameterValue (pid::ring (r, "steg"));
+        ri[(size_t) r].slag = apvts.getRawParameterValue (pid::ring (r, "slag"));
+        ri[(size_t) r].takt = apvts.getRawParameterValue (pid::ring (r, "takt"));
+        ri[(size_t) r].mal  = apvts.getRawParameterValue (pid::ring (r, "mal"));
+    }
+    for (const auto* id : { &pid::grepp, &pid::accent, &pid::stok, &pid::eko, &pid::mix, &pid::ut })
+        sm[(size_t) k++].raw = apvts.getRawParameterValue (*id);
+    jassert (k == NumSmoothed);
+    pAccentSlag = apvts.getRawParameterValue (pid::accentslag);
+    pLas  = apvts.getRawParameterValue (pid::las);
+    pSeed = apvts.getRawParameterValue (pid::seed);
 
    #if LACKAGET_TEST_UNLOCKED
     licens::upplast().store (true);   // bara testverktygen, aldrig det som säljs
@@ -32,13 +44,13 @@ const std::vector<int>& LackagetProcessor::demoPresets()
 {
     static const std::vector<int> d = {
         0,
-        findPreset ("SERVICE", 0),        // R134a
-        findPreset ("DUBTECHNO", 17),     // R718 vatten
-        findPreset ("SLÄP", 9),           // R22
-        findPreset ("FILTERHAVERI", 1),   // R744
-        findPreset ("FLASHGAS", 8),       // R600a
-        findPreset ("LÄRLING", 1),        // R744
-        findPreset ("TRANSKRITISK", 3),   // R717
+        findPreset ("GRUNDGATE", 0),
+        findPreset ("DUBGATE", 3),
+        findPreset ("HALKA", 1),
+        findPreset ("BLANKIS", 0),
+        findPreset ("POLYRYTM", 2),
+        findPreset ("PINGPONG", 5),
+        findPreset ("STÖKIGT", 4),
     };
     return d;
 }
@@ -52,7 +64,7 @@ bool LackagetProcessor::presetAllowed (int index)
 
 bool LackagetProcessor::demoOpen (const juce::String& id)
 {
-    return id == pid::behorighet || id == pid::mix || id == pid::ut || id == pid::nodstopp;
+    return id == pid::ring (0, "slir") || id == pid::grepp || id == pid::mix || id == pid::ut || id == pid::las;
 }
 
 void LackagetProcessor::captureDemoLocks()
@@ -86,21 +98,29 @@ void LackagetProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sr = sampleRate;
     machine.prepare (sr, samplesPerBlock);
     scratch.setSize (2, std::max (samplesPerBlock, 32), false, false, true);
-    for (auto& s : sm) { s.v.reset (sr, 0.02); s.v.setCurrentAndTargetValue (s.raw->load()); }
+    for (auto& s : sm) { s.v.reset (sr, 0.03); s.v.setCurrentAndTargetValue (s.raw->load()); }
     Settings st; pullSettings (st, true); machine.setSettings (st); machine.reset();
-    setLatencySamples (machine.latencySamples());
+    setLatencySamples (0);
     notesHeld = 0;
 }
 
 void LackagetProcessor::pullSettings (Settings& s, bool snap)
 {
     auto v = [&] (int i) { auto& x = sm[(size_t) i]; if (snap) x.v.setCurrentAndTargetValue (x.raw->load()); return x.v.getCurrentValue(); };
-    s.medium = (int) pMedium->load(); s.borvarde = (int) pBorvarde->load(); s.seed = (uint32_t) pSeed->load();
-    s.hunting = v (Hunting); s.behorighet = v (Behorighet); s.last = v (Last); s.ventil = v (Ventil);
-    s.forangare = v (Forangare); s.ton = v (Ton); s.resonans = v (Resonans); s.kompressor = v (Kompressor);
-    s.siktglas = v (Siktglas); s.oljeretur = v (Oljeretur); s.spridning = v (Spridning); s.pressostat = v (Pressostat);
-    s.mix = v (Mix); s.ut = v (Ut); s.stopptid = v (StoppTid); s.starttid = v (StartTid);
-    s.liv = v (Liv); s.storning = v (Storning); s.svans = v (Svans);
+    int k = 0;
+    for (int r = 0; r < kNumRingar; ++r)
+    {
+        auto& ring = s.ring[(size_t) r];
+        ring.steg = (int) ri[(size_t) r].steg->load();
+        ring.slag = std::min ((int) ri[(size_t) r].slag->load(), ring.steg);
+        ring.takt = (int) ri[(size_t) r].takt->load();
+        ring.mal  = (int) ri[(size_t) r].mal->load();
+        ring.vrid = v (k++); ring.djup = v (k++); ring.slir = v (k++); ring.drag = v (k++); ring.kant = v (k++); ring.svans = v (k++);
+    }
+    s.grepp = v (k++); s.accent = v (k++); s.stok = v (k++); s.eko = v (k++); s.mix = v (k++); s.ut = v (k++);
+    s.accentSlag = (int) pAccentSlag->load();
+    s.las = pLas->load() > 0.5f || notesHeld > 0;
+    s.seed = (uint32_t) pSeed->load();
 }
 
 void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -126,8 +146,8 @@ void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     auto midiIt = midi.cbegin();
     float* L = buffer.getWritePointer (0);
     float* R = chans > 1 ? buffer.getWritePointer (1) : nullptr;
-    if (R == nullptr && scratch.getNumSamples() < n) scratch.setSize (2, n, false, false, true);   // host broke its block-size promise
-    if (R == nullptr) { scratch.copyFrom (0, 0, buffer, 0, 0, n); R = scratch.getWritePointer (0); }   // mono: run the right side on a copy
+    if (R == nullptr && scratch.getNumSamples() < n) scratch.setSize (2, n, false, false, true);
+    if (R == nullptr) { scratch.copyFrom (0, 0, buffer, 0, 0, n); R = scratch.getWritePointer (0); }   // mono: höger på en kopia
 
     constexpr int sub = 32;
     for (int p = 0; p < n; p += sub)
@@ -140,21 +160,23 @@ void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             else if (msg.isNoteOff()) notesHeld = std::max (0, notesHeld - 1);
             else if (msg.isAllNotesOff() || msg.isAllSoundOff()) notesHeld = 0;
         }
-        machine.nodstopp (pNodstopp->load() > 0.5f || notesHeld > 0);
-
         Settings st; pullSettings (st, false);
         machine.setSettings (st);
         machine.setTransport (bpm, ppq + p * ppqPerSample, playing);
         machine.process (L + p, R + p, len);
         for (auto& s : sm) s.v.skip (len);
     }
+    if (chans == 1) { for (int i = 0; i < n; ++i) L[i] = 0.5f * (L[i] + R[i]); }   // mono: summera
     if (! playing) freePpq = ppq + n * ppqPerSample;
     midi.clear();
 
-    larm.store (machine.larmBits());
-    tryck.store (machine.tryckL()); borvarde.store (machine.borvardeNu()); ventilLage.store (machine.ventilLage());
-    motorVarv.store (machine.motorVarv()); grDb.store (machine.gainReductionDb()); nodstoppNu.store (machine.nodstoppAktiv());
-    storningNu.store (machine.storningNu());
+    for (int r = 0; r < kNumRingar; ++r)
+    {
+        const auto v = machine.ringVis (r);
+        vis[(size_t) r].phi.store (v.phi); vis[(size_t) r].q.store (v.q); vis[(size_t) r].env.store (v.env); vis[(size_t) r].hits.store (v.hits);
+    }
+    lockNu.store (machine.lockAmount());
+    ppqNu.store (ppq + n * ppqPerSample);
 }
 
 // ------------------------------------------------------------------ presets and dice
@@ -166,20 +188,24 @@ void LackagetProcessor::setPlain (const juce::String& id, float v)
 
 void LackagetProcessor::writeSettings (const Settings& s)
 {
-    setPlain (pid::medium, (float) s.medium); setPlain (pid::borvarde, (float) s.borvarde);
-    setPlain (pid::hunting, s.hunting); setPlain (pid::behorighet, s.behorighet); setPlain (pid::last, s.last);
-    setPlain (pid::ventil, s.ventil); setPlain (pid::forangare, s.forangare); setPlain (pid::ton, s.ton);
-    setPlain (pid::resonans, s.resonans); setPlain (pid::kompressor, s.kompressor); setPlain (pid::siktglas, s.siktglas);
-    setPlain (pid::oljeretur, s.oljeretur); setPlain (pid::spridning, s.spridning);
-    setPlain (pid::stopptid, s.stopptid); setPlain (pid::starttid, s.starttid); setPlain (pid::seed, (float) s.seed);
-    setPlain (pid::liv, s.liv); setPlain (pid::storning, s.storning); setPlain (pid::svans, s.svans);
+    for (int r = 0; r < kNumRingar; ++r)
+    {
+        const auto& ring = s.ring[(size_t) r];
+        setPlain (pid::ring (r, "steg"), (float) ring.steg); setPlain (pid::ring (r, "slag"), (float) ring.slag);
+        setPlain (pid::ring (r, "takt"), (float) ring.takt); setPlain (pid::ring (r, "mal"), (float) ring.mal);
+        setPlain (pid::ring (r, "vrid"), ring.vrid); setPlain (pid::ring (r, "djup"), ring.djup);
+        setPlain (pid::ring (r, "slir"), ring.slir); setPlain (pid::ring (r, "drag"), ring.drag);
+        setPlain (pid::ring (r, "kant"), ring.kant); setPlain (pid::ring (r, "svans"), ring.svans);
+    }
+    setPlain (pid::grepp, s.grepp); setPlain (pid::accent, s.accent); setPlain (pid::accentslag, (float) s.accentSlag);
+    setPlain (pid::stok, s.stok); setPlain (pid::eko, s.eko); setPlain (pid::seed, (float) s.seed);
 }
 
 void LackagetProcessor::applyPreset (int index)
 {
     if (! presetAllowed (index)) return;
     demoLocked.clear();
-    writeSettings (presets()[(size_t) index].s);   // MIX, UT, PRESSOSTAT och NÖDSTOPP rörs inte
+    writeSettings (presets()[(size_t) index].s);   // MIX, UT och LÅS rörs inte
     currentPreset.store (index);
     captureDemoLocks();
 }
@@ -187,30 +213,39 @@ void LackagetProcessor::applyPreset (int index)
 void LackagetProcessor::randomiseAll()
 {
     if (isDemo) return;
-    // en slumpad mall med ett slumpat köldmedium: alltid något som låter som en anläggning
+    // en slumpad mall med eget frö: alltid något som grooveer
     const auto& ms = mallar();
-    const auto& t = ms[(size_t) rnd.nextInt ((int) ms.size())];
-    writeSettings (fromMall (t, rnd.nextInt (kNumMedier), (uint32_t) rnd.nextInt (1 << 30) + 1));
+    writeSettings (fromMall (ms[(size_t) rnd.nextInt ((int) ms.size())], (uint32_t) rnd.nextInt (1 << 30) + 7));
     currentPreset.store (-1);
 }
 
-void LackagetProcessor::randomiseSection (int section)
+void LackagetProcessor::randomiseRing (int r)
+{
+    if (isDemo || r < 0 || r >= kNumRingar) return;
+    auto f = [&] (float lo, float hi) { return lo + (hi - lo) * rnd.nextFloat(); };
+    static const int stegVal[] = { 5, 7, 9, 11, 12, 13, 15, 16, 16, 16, 24, 32 };
+    const int steg = stegVal[rnd.nextInt ((int) std::size (stegVal))];
+    setPlain (pid::ring (r, "steg"), (float) steg);
+    setPlain (pid::ring (r, "slag"), (float) juce::jlimit (1, steg - 1, juce::roundToInt ((float) steg * f (0.2f, 0.55f))));
+    static const int taktVal[] = { 0, 1, 2, 2, 2, 3, 4, 4 };
+    setPlain (pid::ring (r, "takt"), (float) taktVal[rnd.nextInt ((int) std::size (taktVal))]);
+    setPlain (pid::ring (r, "vrid"), (float) rnd.nextInt (steg) / (float) steg);
+    setPlain (pid::ring (r, "djup"), f (0.4f, 1.f));
+    setPlain (pid::ring (r, "slir"), f (0.05f, 0.6f) * (rnd.nextBool() ? 1.f : -1.f));
+    setPlain (pid::ring (r, "drag"), f (-0.3f, 0.3f));
+    setPlain (pid::ring (r, "kant"), f (0.3f, 1.f));
+    setPlain (pid::ring (r, "svans"), f (0.1f, 0.8f));
+    currentPreset.store (-1);   // MÅL behålls: man väljer själv vad ringen ska styra
+}
+
+void LackagetProcessor::randomiseGlid()
 {
     if (isDemo) return;
-    auto r = [&] (float lo, float hi) { return lo + (hi - lo) * rnd.nextFloat(); };
-    switch (section)
-    {
-        case 0: setPlain (pid::medium, (float) rnd.nextInt (kNumMedier)); setPlain (pid::borvarde, (float) rnd.nextInt (kNumRates));
-                setPlain (pid::hunting, r (0.2f, 1.f)); setPlain (pid::behorighet, r (0.f, 0.9f)); setPlain (pid::last, r (0.2f, 0.9f));
-                setPlain (pid::seed, (float) (1 + rnd.nextInt (9999))); break;
-        case 1: setPlain (pid::kompressor, r (0.1f, 0.9f)); break;
-        case 2: setPlain (pid::ventil, r (0.1f, 0.7f)); setPlain (pid::oljeretur, r (0.f, 0.7f)); break;
-        case 3: setPlain (pid::forangare, r (0.1f, 0.9f)); setPlain (pid::ton, r (0.35f, 1.f)); setPlain (pid::resonans, r (0.f, 0.8f)); break;
-        case 4: setPlain (pid::siktglas, r (0.f, 0.7f)); setPlain (pid::spridning, r (0.2f, 0.9f)); break;
-        case 5: setPlain (pid::stopptid, r (0.2f, 1.5f)); setPlain (pid::starttid, r (0.3f, 1.8f)); break;
-        case 6: setPlain (pid::liv, r (0.2f, 0.8f)); setPlain (pid::storning, r (0.1f, 0.7f)); setPlain (pid::svans, rnd.nextFloat() < 0.4f ? 0.f : r (0.1f, 0.6f)); break;
-        default: break;
-    }
+    auto f = [&] (float lo, float hi) { return lo + (hi - lo) * rnd.nextFloat(); };
+    setPlain (pid::grepp, f (0.f, 1.f)); setPlain (pid::accent, f (0.1f, 0.6f));
+    setPlain (pid::accentslag, (float) (3 + rnd.nextInt (5)));
+    setPlain (pid::stok, rnd.nextFloat() < 0.5f ? f (0.f, 0.1f) : f (0.1f, 0.6f));
+    setPlain (pid::eko, f (0.2f, 0.8f)); setPlain (pid::seed, (float) (1 + rnd.nextInt (9999)));
     currentPreset.store (-1);
 }
 
@@ -249,7 +284,7 @@ void LackagetProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (isDemo) return;   // demon sparar inget: den startar alltid på fabriksinställningen
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (apvts.state.getType()))
+        if (xml->hasTagName (apvts.state.getType()))   // LÄCKAGET 1-låtar (annan tagg) får standardläget
         {
             auto t = juce::ValueTree::fromXml (*xml);
             currentPreset.store ((int) t.getProperty ("preset", -1));

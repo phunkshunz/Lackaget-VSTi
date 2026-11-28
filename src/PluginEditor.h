@@ -13,7 +13,7 @@ public:
     explicit LackagetEditor (LackagetProcessor&);
     ~LackagetEditor() override;
     void resized() override;
-    static constexpr int kW = 1040, kH = 650;   // kompakt (förut 1120 x 790)
+    static constexpr int kW = 1080, kH = 620;   // LÄCKAGET 2: ringar till vänster, rattar till höger
     LackagetProcessor& proc;
 
 private:
