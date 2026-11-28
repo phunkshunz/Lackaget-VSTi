@@ -115,18 +115,19 @@ inline constexpr Par kOrdlista[] =
     { "Bandmättning på hela utgången. Fetare och lite mörkare", "Tape saturation on the whole output. Fatter and a little darker" },
     { "Stereobredd på det som kommer ut", "Stereo width of what comes out" },
     { "Hur länge ISPROPP, HOPPA, OMKAST och de andra minnesmålen hänger kvar efter slaget", "How long ICE PLUG, JUMP BACK, SHUFFLE and the other memory targets hang on after the hit" },
-    { "Lås upp allt i LÄCKAGET: alla rattar, 201 lägen och tärningarna", "Unlock everything in LÄCKAGET: every knob, 201 presets and the dice" },
+    { "Lås upp allt i LÄCKAGET: alla rattar, 221 lägen och tärningarna", "Unlock everything in LÄCKAGET: every knob, 221 presets and the dice" },
     { "RULLNING", "ROLLS" }, { "FILTERBANA", "FILTER TRACK" }, { "PUMPHUS", "PUMP HOUSE" }, { "KROSSVERK", "CRUSHER" },
 
     // ---- 2.1 SPELA
     { "SPELA", "PLAY" }, { "SPOLA", "SPIN" }, { "BROMS", "BRAKE" }, { "HALKA", "SKID" },
-    { "TIDVATTEN", "TIDE" }, { "TIDLÄNGD", "TIDE LENGTH" }, { "TRÖGHET", "INERTIA" }, { "KOPPLING", "COUPLING" },
-    { "DUELL", "DUEL" }, { "KICKSTART", "KICKSTART" }, { "TRYCKVAKT", "PRESSURE SWITCH" }, { "FILL", "FILL" }, { "AV", "OFF" },
+    { "TIDVATTEN", "TIDE" }, { "TIDLÄNGD", "CYCLE" }, { "TRÖGHET", "INERTIA" }, { "KOPPLING", "COUPLING" },
+    { "DUELL", "DUEL" }, { "KICKSTART", "KICKSTART" }, { "TRYCKVAKT", "PRESSURE" }, { "FILL", "FILL" }, { "AV", "OFF" },
     { "SLIRPLATTA", "SLIP PAD" }, { "BAKÅT", "BACK" }, { "FRAMÅT", "FORWARD" }, { "EGET", "CUSTOM" },
     { "8 takter", "8 bars" }, { "16 takter", "16 bars" }, { "32 takter", "32 bars" }, { "64 takter", "64 bars" },
     { "klicka = slag av/på, dra = vrid", "click = hit on/off, drag = rotate" },
     { "Slumpa SPELA", "Randomise PLAY" },
     { "LÅS: alla ringar tillbaka till rutnätet direkt. Bra till ett drop. MIDI: alla noter utom C#1, D1, D#1 och C3 och uppåt", "LOCK: all rings back on the grid at once. Great for a drop. MIDI: every note except C#1, D1, D#1 and C3 and up" },
+    { "LÅS: alla ringar tillbaka till rutnätet direkt. Bra till ett drop. MIDI: alla noter utom C#1-G1 och C3 och uppåt", "LOCK: all rings back on the grid at once. Great for a drop. MIDI: every note except C#1-G1 and C3 and up" },
     { "SPOLA (håll): ringarna snurrar allt fortare, ett färdigt build-up. Släpp och tryck LÅS till droppet. Shift-klick låser. MIDI: C#1", "SPIN (hold): the rings spin faster and faster, a ready-made build-up. Let go and hit LOCK for the drop. Shift-click latches. MIDI: C#1" },
     { "BROMS (håll): ringarna saktar in och stannar. Shift-klick låser. MIDI: D1", "BRAKE (hold): the rings slow down and stop. Shift-click latches. MIDI: D1" },
     { "HALKA (håll): ringarna kastas iväg åt var sitt håll och landar sedan. Shift-klick låser. MIDI: D#1", "SKID (hold): the rings are thrown off in different directions and then land. Shift-click latches. MIDI: D#1" },
@@ -139,5 +140,14 @@ inline constexpr Par kOrdlista[] =
     { "Mycket ljud in = mer slir. I breaket lugnar ringarna sig", "Lots of sound in = more slip. In the break the rings calm down" },
     { "Sista slaget var 4:e, 8:e eller 16:e takt rullar ringarna och fyller i pauserna", "On the last beat of every 4th, 8th or 16th bar the rings roll and fill the gaps" },
     { "SLIRPLATTA: dra runt. Höger/vänster = alla ringar glider framåt/bakåt. Uppåt = mer stök. Dubbelklick = mitten", "SLIP PAD: drag around. Right/left = all rings slide forward/back. Up = more mess. Double-click = centre" },
+
+    // ---- 2.1 steg 3
+    { "RING D", "RING D" }, { "SCEN", "SCENE" }, { "DIREKT", "INSTANT" }, { "1 TAKT", "1 BAR" }, { "2 TAKTER", "2 BARS" },
+    { "4 TAKTER", "4 BARS" }, { "8 TAKTER", "8 BARS" }, { "NOTER", "NOTES" },
+    { "SCEN: klick = hämta (glider in under SCENTID), shift-klick = spara. MIDI: E1, F1, F#1, G1", "SCENE: click = recall (glides in over SCENE TIME), shift-click = save. MIDI: E1, F1, F#1, G1" },
+    { "Hur lång tid en scen tar att glida in", "How long a scene takes to glide in" },
+    { "MIDI-styrning. NOTER: C#1 SPOLA, D1 BROMS, D#1 HALKA, E1-G1 scener, C3 och uppåt SLAG, resten LÅS. LAUNCH CONTROL / XL: färdig mappning, se manualen",
+      "MIDI control. NOTES: C#1 SPIN, D1 BRAKE, D#1 SKID, E1-G1 scenes, C3 and up HITS, the rest LOCK. LAUNCH CONTROL / XL: ready-made mapping, see the manual" },
+    { "FYRA RINGAR", "FOUR RINGS" }, { "ISKALL", "ICE COLD" },
 };
 } // namespace sprak

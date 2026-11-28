@@ -120,6 +120,35 @@ int main()
         }
     }
 
+    // 3c. SCENER och Launch Control
+    if (! LackagetProcessor::isDemo)
+    {
+        LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
+        setParam (p, pid::scentid, 0.f);   // DIREKT
+        setParam (p, pid::ring (3, "djup"), 0.8f); setParam (p, pid::ring (0, "steg"), 9.f); p.setMonster (2, 0b101u);
+        p.sparaScen (1);
+        setParam (p, pid::ring (3, "djup"), 0.1f); setParam (p, pid::ring (0, "steg"), 16.f); p.setMonster (2, 0);
+        p.hamtaScen (1);
+        const float dj = p.apvts.getRawParameterValue (pid::ring (3, "djup"))->load();
+        const int st = (int) p.apvts.getRawParameterValue (pid::ring (0, "steg"))->load();
+        std::printf ("SCEN     djup D %.2f, steg A %d, mönster C %u, aktiv %d\n", dj, st, p.monsterNu (2), p.scenNu());
+        CHECK (std::fabs (dj - 0.8f) < 0.01f && st == 9 && p.monsterNu (2) == 0b101u && p.scenNu() == 1, "scene recall wrong");
+        juce::MemoryBlock mb; p.getStateInformation (mb);
+        LackagetProcessor b; b.setStateInformation (mb.getData(), (int) mb.getSize());
+        CHECK (b.harScen (1) && ! b.harScen (0), "scenes not saved in the song");
+
+        // Launch Control XL: CC 13 (övre raden, första ratten) = SLIR ring A, paddar 57 = SCEN 1
+        setParam (p, pid::lcmode, 2.f);
+        juce::AudioBuffer<float> buf (2, BS); buf.clear(); juce::MidiBuffer m;
+        m.addEvent (juce::MidiMessage::controllerEvent (1, 13, 127), 0);
+        m.addEvent (juce::MidiMessage::noteOn (1, 57, (juce::uint8) 127), 1);
+        p.processBlock (buf, m);
+        p.tickForTest();
+        const float sl = p.apvts.getRawParameterValue (pid::ring (0, "slir"))->load();
+        std::printf ("LAUNCH   XL CC13 -> SLIR A %.2f, pad 57 -> scen %d\n", sl, p.scenNu());
+        CHECK (sl > 0.99f, "Launch Control CC not mapped");
+    }
+
     // 4. LÅS som automatiserbar knapp
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
@@ -216,7 +245,7 @@ int main()
             worst = std::max ({ worst, peak (o.L), peak (o.R) });
         }
         std::printf ("LÄGEN    %d presets in %d categories: finite %s, highest peak %.2f\n", n, (int) presetCats().size(), ok ? "yes" : "NO", worst);
-        CHECK (n == 201, "expected 201 presets");
+        CHECK (n == 221, "expected 221 presets");
         CHECK (ok, "a preset broke");
         CHECK (worst <= 0.95, "a preset went over the ceiling");
         p.randomiseAll(); CHECK (p.currentPreset.load() == -1, "ALLT did not leave the preset");

@@ -1,5 +1,5 @@
 #pragma once
-// LÄCKAGET 2 (SLIRA-motorn): presets. 20 lägen x 10 underlag + fabriksinställningen = 201.
+// LÄCKAGET 2 (SLIRA-motorn): presets. 22 lägen x 10 underlag + fabriksinställningen = 221.
 // (2.0 hade de 12 första lägena. 2.1 la till 8 lägen för de nya målen.)
 // Varje preset räknas fram ur en mall och ett eget frö, så de är alltid exakt samma.
 #include "Lackaget.h"
@@ -147,6 +147,19 @@ inline const std::vector<Mall>& mallar()
             { { 13, 11 },     R{.25f,.40f}, { 2 },    MalBaklanges,R{.5f,.8f},R{.10f,.35f}, R{0.f,.2f},  R{.6f,.9f},  R{.2f,.4f},   R{.2f,.7f} },
             { { 7, 9 },       R{.30f,.50f}, { 4 },    MalHalvfart,R{.4f,.7f}, R{.10f,.35f}, R{-.1f,.1f}, R{.6f,.9f},  R{.2f,.4f},   R{0.f,.6f} } },
           R{.2f,.5f}, R{.3f,.55f}, R{.1f,.35f}, R{.2f,.4f}, { 5, 6, 7 }, R{.1f,.4f}, R{0.f,.3f}, R{.1f,.4f} },
+        // ---- 2.1 steg 3: lägen som använder ring D
+        { "FYRA RINGAR", {
+            { { 16 },         R{.30f,.45f}, { 2 },    MalVolym,   R{.8f,1.f}, R{.05f,.25f}, R{0.f,.15f}, R{.6f,.85f}, R{.25f,.45f} },
+            { { 13, 11 },     R{.25f,.40f}, { 2 },    MalPan,     R{.5f,.8f}, R{.10f,.30f}, R{0.f,.2f},  R{.4f,.6f},  R{.4f,.6f} },
+            { { 7, 9 },       R{.30f,.45f}, { 4 },    MalFilter,  R{.4f,.7f}, R{.10f,.35f}, R{-.1f,.1f}, R{.5f,.8f},  R{.3f,.5f},  R{.2f,.6f} },
+            { { 5, 15 },      R{.20f,.40f}, { 2, 4 }, MalOmkast,  R{.5f,.8f}, R{.15f,.45f}, R{0.f,.2f},  R{.7f,1.f},  R{.2f,.4f},  R{.3f,.9f} } },
+          R{.3f,.6f}, R{.3f,.5f}, R{0.f,.1f}, R{.3f,.5f}, { 4, 5 }, R{0.f,.3f}, R{0.f,.4f}, R{.2f,.4f} },
+        { "ISKALL", {
+            { { 16 },         R{.25f,.40f}, { 2 },    MalPump,    R{.6f,.9f}, R{0.f,.15f},  R{0.f,.1f},  R{.8f,1.f},  R{.3f,.5f},  R{.3f,.6f} },
+            { { 12, 16 },     R{.20f,.35f}, { 2 },    MalIspropp, R{.6f,.9f}, R{.10f,.35f}, R{0.f,.2f},  R{.6f,.9f},  R{.15f,.35f}, R{0.f,.5f}, { 1, 2 } },
+            { { 9, 11 },      R{.25f,.40f}, { 4 },    MalKondens, R{.5f,.8f}, R{.10f,.30f}, R{-.1f,.1f}, R{.5f,.8f},  R{.2f,.4f},  R{.2f,.8f} },
+            { { 7, 13 },      R{.20f,.35f}, { 2 },    MalFlashgas,R{.4f,.7f}, R{.15f,.40f}, R{0.f,.2f},  R{.5f,.8f},  R{.3f,.5f},  R{.3f,.8f}, { 1 }, R{.7f,1.f}, R{0.f,.3f} } },
+          R{.3f,.6f}, R{.25f,.45f}, R{0.f,.1f}, R{.3f,.5f}, { 3, 4 }, R{.1f,.3f}, R{.2f,.5f}, R{.3f,.6f} },
     };
     return m;
 }
@@ -167,6 +180,7 @@ inline Settings fromMall (const Mall& m, uint32_t seed)
     {
         const auto& rm = m.r[i];
         auto& ring = s.ring[(size_t) i];
+        if (rm.steg.empty()) continue;   // ringen finns inte i mallen (ring D i de äldre lägena): standard med DJUP 0
         ring.steg = r.pick (rm.steg);
         ring.slag = std::clamp ((int) std::lround ((float) ring.steg * r.in (rm.tathet)), 1, ring.steg - 1);
         ring.takt = r.pick (rm.takt);
@@ -185,6 +199,7 @@ inline Settings fromMall (const Mall& m, uint32_t seed)
     {
         const auto& rm = m.r[i];
         auto& ring = s.ring[(size_t) i];
+        if (rm.steg.empty()) continue;
         ring.farg = r.in (rm.farg); ring.rull = r.pick (rm.rull); ring.chans = r.in (rm.chans); ring.spok = r.in (rm.spok);
     }
     s.motor = r.in (m.motor); s.bredd = r.in (m.bredd); s.avfrost = r.in (m.avfrost);

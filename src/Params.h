@@ -15,7 +15,8 @@ inline const juce::String grepp = "grepp", accent = "accent", accentslag = "acce
     os = "os", motor = "motor", bredd = "bredd", avfrost = "avfrost",   // 2.1
     spola = "spola", broms = "broms", halka = "halka", tidvatten = "tidvatten", tidlangd = "tidlangd",   // 2.1 SPELA
     troghet = "troghet", koppling = "koppling", duell = "duell", kickstart = "kickstart", tryckvakt = "tryckvakt",
-    fill = "fill", platx = "platx", platy = "platy";
+    fill = "fill", platx = "platx", platy = "platy",
+    scentid = "scentid", lcmode = "lcmode";   // 2.1 steg 3
 }
 
 namespace lackaget {
@@ -78,7 +79,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::broms, 1 }, "BROMS", false));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::halka, 1 }, "HALKA", false));
     knob (pid::tidvatten, "TIDVATTEN", d.tidvatten);
-    StringArray tl; for (int t : kTidLangdTakter) tl.add (String (t) + " takter");
+    StringArray tl; for (int t : kTidLangdTakter) tl.add (String (t));   // takter
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::tidlangd, 1 }, String::fromUTF8 (u8"TIDLÄNGD"), tl, d.tidLangd));
     knob (pid::troghet,   String::fromUTF8 (u8"TRÖGHET"), d.troghet);
     knob (pid::koppling,  "KOPPLING",  d.koppling);
@@ -89,6 +90,11 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     l.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::fill, 1 }, "FILL", fl, d.fill));
     knob (pid::platx, "SLIRPLATTA X", d.platX, true);
     knob (pid::platy, "SLIRPLATTA Y", d.platY);
+    // 2.1 steg 3: SCENER och Launch Control
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::scentid, 1 }, "SCENTID",
+           StringArray { "DIREKT", "1 TAKT", "2 TAKTER", "4 TAKTER", "8 TAKTER" }, 2));
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::lcmode, 1 }, "MIDI-STYRNING",
+           StringArray { "NOTER", "LAUNCH CONTROL", "LAUNCH CONTROL XL" }, 0));
     return l;
 }
 

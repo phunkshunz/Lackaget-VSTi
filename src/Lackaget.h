@@ -8,6 +8,7 @@
 //   ISPROPP, BAKLÄNGES, HOPPA, HALVFART, OMKAST,   (2.1: hacka om ljudet ur ett minne
 //   TRYCKFALL                                       av de senaste sekunderna)
 //   FLASHGAS, KONDENS                              (2.1: kylljud)
+// Fyra ringar: A, B, C och D (D kom i 2.1).
 // FÄRG är ringens extraratt. Den betyder olika saker för olika mål (se kFargNamn).
 //
 //  - SLIR   hur fort och åt vilket håll ringen vrider sig, inte i hela steg.
@@ -44,7 +45,7 @@
 
 namespace lackaget {
 
-constexpr int kNumRingar = 3;
+constexpr int kNumRingar = 4;   // 2.1: ring D (av i alla gamla lägen: DJUP 0)
 constexpr int kMaxSteg = 32;
 constexpr int kMaxRull = 4;
 
@@ -126,6 +127,7 @@ struct Settings
         ring[0] = { 16, 5, 2, MalVolym, 0.f, 1.0f,  0.18f,  0.00f, 0.65f, 0.35f };
         ring[1] = { 13, 4, 2, MalPan,   0.f, 0.7f, -0.12f,  0.20f, 0.50f, 0.50f };
         ring[2] = {  7, 3, 4, MalSmuts, 0.f, 0.5f,  0.30f, -0.10f, 0.80f, 0.25f };
+        ring[3] = { 16, 3, 2, MalIspropp, 0.f, 0.0f, 0.10f, 0.00f, 0.70f, 0.30f };   // ring D: av tills man vrider upp DJUP
     }
 };
 
@@ -329,7 +331,7 @@ public:
                 const auto& p = pre[(size_t) i];
                 {
                     // fart: SLIR + TIDVATTEN + SLIRPLATTA, gånger ÖS och TRYCKVAKT, plus SPOLA och HALKA, minus BROMS
-                    const double tideOff = tide * 0.7 * std::sin (6.283185307 * (ppq / (4.0 * tideBars) + (double) i / 3.0));
+                    const double tideOff = tide * 0.7 * std::sin (6.283185307 * (ppq / (4.0 * tideBars) + (double) i / (double) kNumRingar));
                     const double slir = std::clamp ((double) r.slir + tideOff + (double) st.platX * 0.6, -1.5, 1.5);
                     const double dir = r.slir < 0 ? -1.0 : 1.0;
                     const double halkDir = (hash3 (st.seed, (uint32_t) i, (uint32_t) halkaCount) & 1u) ? 1.0 : -1.0;

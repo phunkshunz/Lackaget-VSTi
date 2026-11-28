@@ -36,13 +36,16 @@ LackagetProcessor::LackagetProcessor()
     pSpola = apvts.getRawParameterValue (pid::spola); pBroms = apvts.getRawParameterValue (pid::broms);
     pHalka = apvts.getRawParameterValue (pid::halka); pTidLangd = apvts.getRawParameterValue (pid::tidlangd);
     pFill = apvts.getRawParameterValue (pid::fill);
+    pScentid = apvts.getRawParameterValue (pid::scentid); pLcmode = apvts.getRawParameterValue (pid::lcmode);
+    for (auto& c : cc) c.store (-1);
 
    #if LACKAGET_TEST_UNLOCKED
     licens::upplast().store (true);   // bara testverktygen, aldrig det som säljs
    #else
     if (! isDemo) licens::kontrollera();   // fullversionen: finns en giltig nyckel?
    #endif
-    if (isDemo) { applyPreset (demoPresets().front()); startTimerHz (10); }
+    if (isDemo) applyPreset (demoPresets().front());
+    startTimerHz (30);   // demolås, SCENER och Launch Control
 }
 
 // ------------------------------------------------------------------ demo
@@ -86,6 +89,9 @@ void LackagetProcessor::captureDemoLocks()
 
 void LackagetProcessor::timerCallback()
 {
+    applyCC();
+    if (const int sc = pendingScene.exchange (-1); sc >= 0) hamtaScen (sc);
+    stepMorph();
     // DEMO: låsta rattar går tillbaka till lägets värde, även om DAW:en automatiserar dem
     for (const auto& [id, v] : demoLocked)
         if (auto* raw = apvts.getRawParameterValue (id); raw != nullptr && std::abs (raw->load() - v) > 1.0e-4f)
@@ -158,6 +164,7 @@ void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             if (auto b = pos->getBpm()) bpm = *b;
             if (auto q = pos->getPpqPosition(); q && pos->getIsPlaying()) { ppq = *q; playing = true; }
         }
+    bpmNu.store (bpm);
     const double ppqPerSample = bpm / 60.0 / sr;
 
     for (auto& s : sm) s.v.setTargetValue (s.raw->load());
@@ -177,23 +184,36 @@ void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             // MIDI: C#1 (37) SPOLA, D1 (38) BROMS, D#1 (39) HALKA, C3 och uppåt (60-91) = SLAG på ring A,
             // alla andra noter = LÅS. Allt gäller medan noten hålls.
             const auto msg = (*midiIt).getMessage();
+            const int lc = (int) pLcmode->load();
+            // Launch Control-paddar: 1-4 = LÅS, SPOLA, BROMS, HALKA. 5-8 = SCEN 1-4
+            static const int lcPads[2][8] = { { 9, 10, 11, 12, 25, 26, 27, 28 }, { 41, 42, 43, 44, 57, 58, 59, 60 } };
+            int pad = -1;
+            if (lc > 0 && (msg.isNoteOn() || msg.isNoteOff()))
+                for (int k = 0; k < 8; ++k) if (lcPads[lc - 1][k] == msg.getNoteNumber()) pad = k;
+            if (msg.isController()) cc[(size_t) msg.getControllerNumber()].store (msg.getControllerValue());
+            if (pad >= 4) { if (msg.isNoteOn()) pendingScene.store (pad - 4); continue; }
+            if (pad < 0 && msg.isNoteOn() && msg.getNoteNumber() >= 40 && msg.getNoteNumber() <= 43 && lc == 0) { pendingScene.store (msg.getNoteNumber() - 40); continue; }
+            if (pad < 0 && msg.isNoteOff() && msg.getNoteNumber() >= 40 && msg.getNoteNumber() <= 43 && lc == 0) continue;
+            const int padNote[4] = { 0, 37, 38, 39 };
             auto counter = [this] (int note) -> int*
             {
+                if (note == 0) return &notesLas;
                 if (note == 37) return &notesSpola;
                 if (note == 38) return &notesBroms;
                 if (note == 39) return &notesHalka;
                 if (note >= 60 && note <= 91) return nullptr;
                 return &notesLas;
             };
+            const int note = pad >= 0 ? padNote[pad] : msg.getNoteNumber();
             if (msg.isNoteOn())
             {
-                if (auto* c = counter (msg.getNoteNumber())) ++*c;
-                else slagNote = msg.getNoteNumber() - 59;
+                if (auto* c = counter (note)) ++*c;
+                else slagNote = note - 59;
             }
             else if (msg.isNoteOff())
             {
-                if (auto* c = counter (msg.getNoteNumber())) *c = std::max (0, *c - 1);
-                else if (slagNote == msg.getNoteNumber() - 59) slagNote = 0;
+                if (auto* c = counter (note)) *c = std::max (0, *c - 1);
+                else if (slagNote == note - 59) slagNote = 0;
             }
             else if (msg.isAllNotesOff() || msg.isAllSoundOff()) notesLas = notesSpola = notesBroms = notesHalka = slagNote = 0;
         }
@@ -319,6 +339,85 @@ void LackagetProcessor::randomiseSpela()
     currentPreset.store (-1);
 }
 
+// ------------------------------------------------------------------ SCENER
+bool LackagetProcessor::scenParam (const juce::String& id)
+{
+    // allt som formar ljudet. Inte MIX, UT, live-knapparna, plattan eller inställningarna
+    for (const auto* x : { &pid::mix, &pid::ut, &pid::las, &pid::spola, &pid::broms, &pid::halka, &pid::platx, &pid::platy,
+                           &pid::scentid, &pid::lcmode })
+        if (id == *x) return false;
+    return true;
+}
+
+void LackagetProcessor::sparaScen (int i)
+{
+    if (i < 0 || i >= 4 || isDemo) return;
+    auto& sc = scener[(size_t) i];
+    sc.clear();
+    for (auto* p : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p); rp && scenParam (rp->getParameterID()))
+            sc.push_back ({ rp->getParameterID(), rp->getValue() });
+    for (int r = 0; r < kNumRingar; ++r) sc.push_back ({ "monster" + juce::String (r + 1), (double) monster[(size_t) r].load() });
+    aktivScen.store (i);
+}
+
+void LackagetProcessor::hamtaScen (int i)
+{
+    if (! harScen (i) || isDemo) return;
+    static const double takter[] = { 0.0, 1.0, 2.0, 4.0, 8.0 };
+    const double bars = takter[juce::jlimit (0, 4, (int) pScentid->load())];
+    morph.clear();
+    for (const auto& [id, v] : scener[(size_t) i])
+    {
+        if (id.startsWith ("monster")) { setMonster (id.getTrailingIntValue() - 1, (uint32_t) v); continue; }
+        auto* rp = apvts.getParameter (id);
+        if (rp == nullptr) continue;
+        const bool steg = dynamic_cast<juce::AudioParameterFloat*> (rp) == nullptr;   // heltal, val och knappar byts direkt
+        if (bars <= 0.0 || steg) { rp->beginChangeGesture(); rp->setValueNotifyingHost ((float) v); rp->endChangeGesture(); }
+        else morph.push_back ({ id, rp->getValue(), (float) v });
+    }
+    morphLen = bars * 4.0 * 60.0 / juce::jmax (20.0, bpmNu.load()) * 1000.0;
+    morphStart = juce::Time::getMillisecondCounterHiRes();
+    aktivScen.store (i);
+    currentPreset.store (-1);
+}
+
+void LackagetProcessor::stepMorph()
+{
+    if (morph.empty()) return;
+    const double t = morphLen <= 0 ? 1.0 : juce::jlimit (0.0, 1.0, (juce::Time::getMillisecondCounterHiRes() - morphStart) / morphLen);
+    const float e = (float) (t * t * (3.0 - 2.0 * t));   // mjuk start och landning
+    for (const auto& m : morph)
+        if (auto* rp = apvts.getParameter (m.id)) rp->setValueNotifyingHost (m.from + (m.to - m.from) * e);
+    if (t >= 1.0) morph.clear();
+}
+
+// ------------------------------------------------------------------ Launch Control
+void LackagetProcessor::applyCC()
+{
+    const int lc = (int) pLcmode->load();
+    if (lc == 0) return;
+    // original: övre rattar CC 21-28, nedre CC 41-48. XL: tre rader CC 13-20, 29-36, 49-56 och reglage CC 77-84
+    auto r = [] (int ring, const char* n) { return pid::ring (ring, n); };
+    const juce::String row1[8] = { r (0, "slir"), r (1, "slir"), r (2, "slir"), r (3, "slir"), pid::grepp, pid::stok, pid::eko, pid::os };
+    const juce::String row2[8] = { r (0, "djup"), r (1, "djup"), r (2, "djup"), r (3, "djup"), pid::motor, pid::koppling, pid::tidvatten, pid::mix };
+    const juce::String row3[8] = { r (0, "farg"), r (1, "farg"), r (2, "farg"), r (3, "farg"), pid::accent, pid::avfrost, pid::duell, pid::kickstart };
+    const juce::String row4[8] = { r (0, "svans"), r (1, "svans"), r (2, "svans"), r (3, "svans"), pid::bredd, pid::tryckvakt, pid::troghet, pid::ut };
+    struct Row { int firstCC; const juce::String* ids; };
+    const Row orig[] = { { 21, row1 }, { 41, row2 } };
+    const Row xl[] = { { 13, row1 }, { 29, row2 }, { 49, row3 }, { 77, row4 } };
+    const Row* rows = lc == 1 ? orig : xl;
+    const int nRows = lc == 1 ? 2 : 4;
+    for (int k = 0; k < nRows; ++k)
+        for (int j = 0; j < 8; ++j)
+        {
+            const int v = cc[(size_t) (rows[k].firstCC + j)].exchange (-1);
+            if (v < 0) continue;
+            if (isDemo && ! demoOpen (rows[k].ids[j])) continue;
+            if (auto* p = apvts.getParameter (rows[k].ids[j])) p->setValueNotifyingHost ((float) v / 127.f);
+        }
+}
+
 int LackagetProcessor::getNumPrograms() { return isDemo ? (int) demoPresets().size() : (int) presets().size(); }
 int LackagetProcessor::getCurrentProgram()
 {
@@ -347,6 +446,15 @@ void LackagetProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("preset", currentPreset.load(), nullptr);
+    state.removeChild (state.getChildWithName ("SCENER"), nullptr);
+    juce::ValueTree sc ("SCENER");
+    for (int i = 0; i < 4; ++i)
+    {
+        juce::ValueTree one ("SCEN"); one.setProperty ("nr", i, nullptr);
+        for (const auto& [id, v] : scener[(size_t) i]) { juce::ValueTree pv ("P"); pv.setProperty ("id", id, nullptr); pv.setProperty ("v", v, nullptr); one.appendChild (pv, nullptr); }
+        sc.appendChild (one, nullptr);
+    }
+    state.appendChild (sc, nullptr);
     if (auto xml = state.createXml()) copyXmlToBinary (*xml, destData);
 }
 
@@ -360,6 +468,16 @@ void LackagetProcessor::setStateInformation (const void* data, int sizeInBytes)
             currentPreset.store ((int) t.getProperty ("preset", -1));
             for (int r = 0; r < kNumRingar; ++r)
                 monster[(size_t) r].store ((uint32_t) (juce::int64) t.getProperty ("monster" + juce::String (r + 1), 0));
+            for (auto& s : scener) s.clear();
+            const auto sc = t.getChildWithName ("SCENER");
+            for (int i = 0; i < sc.getNumChildren(); ++i)
+            {
+                const auto one = sc.getChild (i);
+                const int nr = (int) one.getProperty ("nr", -1);
+                if (nr < 0 || nr >= 4) continue;
+                for (int k = 0; k < one.getNumChildren(); ++k)
+                    scener[(size_t) nr].push_back ({ one.getChild (k).getProperty ("id").toString(), (double) one.getChild (k).getProperty ("v") });
+            }
             apvts.replaceState (t);
         }
 }

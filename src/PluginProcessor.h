@@ -49,6 +49,14 @@ public:
     void randomiseRing (int ring);
     void randomiseGlid();
     void randomiseSpela();
+
+    // SCENER: 4 sparade lägen som glider in i varandra (SCENTID)
+    void sparaScen (int i);
+    void hamtaScen (int i);
+    bool harScen (int i) const { return i >= 0 && i < 4 && ! scener[(size_t) i].empty(); }
+    int scenNu() const { return aktivScen.load(); }
+    static bool scenParam (const juce::String& id);
+    void tickForTest() { timerCallback(); }   // bara testerna: kör timern direkt
     void setPlainGui (const juce::String& id, float v) { setPlain (id, v); }
 
     // EGET MÖNSTER per ring (sparas i låten). 0 = euklidiskt
@@ -91,6 +99,18 @@ private:
     std::atomic<float> *pAccentSlag = nullptr, *pLas = nullptr, *pSeed = nullptr;
     std::atomic<float> *pSpola = nullptr, *pBroms = nullptr, *pHalka = nullptr, *pTidLangd = nullptr, *pFill = nullptr;
     int notesLas = 0, notesSpola = 0, notesBroms = 0, notesHalka = 0, slagNote = 0;
+    std::atomic<float> *pScentid = nullptr, *pLcmode = nullptr;
+
+    // SCENER
+    struct Morph { juce::String id; float from, to; };
+    std::vector<Morph> morph; double morphStart = 0, morphLen = 0;
+    std::array<std::vector<std::pair<juce::String, double>>, 4> scener;
+    std::atomic<int> pendingScene { -1 }, aktivScen { -1 };
+    std::atomic<double> bpmNu { 120.0 };
+    void stepMorph();
+    // Launch Control: CC-värden från ljudtråden, läggs på parametrarna i timern
+    std::array<std::atomic<int>, 128> cc;
+    void applyCC();
 
     std::vector<std::pair<juce::String, float>> demoLocked;   // DEMO: låsta parametrar och deras värden
     void captureDemoLocks();

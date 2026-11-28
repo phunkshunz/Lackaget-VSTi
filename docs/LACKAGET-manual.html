@@ -69,6 +69,7 @@
 <tr><td>BROMS / BRAKE</td><td class="sv">Håll: ringarna saktar in och stannar. MIDI: D1.</td><td class="en">Hold: the rings slow down and stop. MIDI: D1.</td></tr>
 <tr><td>HALKA / SKID</td><td class="sv">Håll: ringarna kastas iväg åt var sitt håll och landar sedan. MIDI: D#1.</td><td class="en">Hold: the rings are thrown off in different directions, then land. MIDI: D#1.</td></tr>
 <tr><td>LÅS / LOCK</td><td class="sv">MIDI: alla andra noter under C3.</td><td class="en">MIDI: every other note below C3.</td></tr>
+<tr><td>MIDI E1-G1</td><td class="sv">SCEN 1-4.</td><td class="en">SCENE 1-4.</td></tr>
 <tr><td>MIDI C3 och uppåt</td><td class="sv">Sätter SLAG på ring A medan noten hålls (C3 = 1 slag, C#3 = 2 ...). Spela mönster från tangenterna.</td><td class="en">Sets HITS on ring A while the note is held (C3 = 1 hit, C#3 = 2 ...). Play patterns from the keys.</td></tr>
 <tr><td>TIDVATTEN / TIDE</td><td class="sv">SLIR går själv fram och tillbaka. TIDLÄNGD: 8, 16, 32 eller 64 takter per varv.</td><td class="en">SLIP moves back and forth by itself. TIDE LENGTH: 8, 16, 32 or 64 bars per cycle.</td></tr>
 <tr><td>TRÖGHET / INERTIA</td><td class="sv">Farten ändras mjukt, som ett tungt svänghjul.</td><td class="en">Speed changes smoothly, like a heavy flywheel.</td></tr>
@@ -80,6 +81,22 @@
 <tr><td>SLIRPLATTA / SLIP PAD</td><td class="sv">Dra runt. Höger/vänster = alla ringar glider framåt/bakåt. Uppåt = mer stök. Dubbelklick = mitten.</td><td class="en">Drag around. Right/left = all rings slide forward/back. Up = more mess. Double-click = centre.</td></tr>
 <tr><td>EGET MÖNSTER</td><td class="sv">Klicka på en ring för att slå av och på steg. Dra i ringen för att vrida den. Dubbelklicka för att gå tillbaka till euklidiskt. SLAG-ratten visar EGET när ringen har ett eget mönster.</td><td class="en">Click a ring to switch steps on and off. Drag a ring to rotate it. Double-click to go back to euclidean. The HITS knob shows CUSTOM when the ring has its own pattern.</td></tr>
 </table>
+</div>
+
+<h2 class="sv">Ring D, SCENER och MIDI (2.1)</h2><h2 class="en">Ring D, SCENES and MIDI (2.1)</h2>
+<div class="card">
+<p class="sv"><b>RING D</b> är en fjärde ring med samma rattar som de andra. Den är avstängd (DJUP 0) i alla gamla lägen, så de låter som förut.</p>
+<p class="en"><b>RING D</b> is a fourth ring with the same knobs as the others. It is off (DEPTH 0) in all the older presets, so they sound the same as before.</p>
+<p class="sv"><b>SCEN 1-4</b>: shift-klick sparar allt som formar ljudet (inte MIX, UT och live-knapparna). Klick hämtar scenen, och den glider in under <b>SCENTID</b> (direkt, 1, 2, 4 eller 8 takter). Scenerna sparas i låten. MIDI: E1, F1, F#1 och G1.</p>
+<p class="en"><b>SCENE 1-4</b>: shift-click saves everything that shapes the sound (not MIX, OUT or the live buttons). Click recalls the scene, and it glides in over <b>SCENE TIME</b> (instant, 1, 2, 4 or 8 bars). The scenes are saved in your song. MIDI: E1, F1, F#1 and G1.</p>
+<table>
+<tr><td>NOTER / NOTES</td><td class="sv">C#1 SPOLA, D1 BROMS, D#1 HALKA, E1-G1 SCEN 1-4, C3 och uppåt SLAG på ring A, alla andra noter LÅS.</td><td class="en">C#1 SPIN, D1 BRAKE, D#1 SKID, E1-G1 SCENE 1-4, C3 and up HITS on ring A, every other note LOCK.</td></tr>
+<tr><td>LAUNCH CONTROL</td><td class="sv">Fabriksmall 1. Övre rattar: SLIR A-D, GREPP, STÖK, EKO, ÖS. Nedre rattar: DJUP A-D, MOTOR, KOPPLING, TIDVATTEN, MIX. Paddar 1-4: LÅS, SPOLA, BROMS, HALKA. Paddar 5-8: SCEN 1-4.</td><td class="en">Factory template 1. Top knobs: SLIP A-D, GRIP, MESS, ECHO, PUSH. Bottom knobs: DEPTH A-D, MOTOR, COUPLING, TIDE, MIX. Pads 1-4: LOCK, SPIN, BRAKE, SKID. Pads 5-8: SCENE 1-4.</td></tr>
+<tr><td>LAUNCH CONTROL XL</td><td class="sv">Fabriksmall 1. Rad 1: SLIR A-D, GREPP, STÖK, EKO, ÖS. Rad 2: DJUP A-D, MOTOR, KOPPLING, TIDVATTEN, MIX. Rad 3: FÄRG A-D, ACCENT, AVFROST, DUELL, KICKSTART. Reglage: SVANS A-D, BREDD, TRYCKVAKT, TRÖGHET, UT. Knappar (övre raden) 1-4: LÅS, SPOLA, BROMS, HALKA, 5-8: SCEN 1-4.</td><td class="en">Factory template 1. Row 1: SLIP A-D, GRIP, MESS, ECHO, PUSH. Row 2: DEPTH A-D, MOTOR, COUPLING, TIDE, MIX. Row 3: COLOUR A-D, ACCENT, DEFROST, DUEL, KICKSTART. Faders: TAIL A-D, WIDTH, PRESSURE, INERTIA, OUT. Buttons (top row) 1-4: LOCK, SPIN, BRAKE, SKID, 5-8: SCENE 1-4.</td></tr>
+<tr><td>STÄLLVERKET</td><td class="sv">Låt STÄLLVERKET (eller ett MIDI-spår) skicka C#1 i build-upen, en LÅS-not i droppet och D1 i breaket, så följer LÄCKAGET låten.</td><td class="en">Let STÄLLVERKET (or a MIDI track) send C#1 in the build-up, a LOCK note in the drop and D1 in the break, and LÄCKAGET follows the track.</td></tr>
+</table>
+<p class="sv">I Bitwig: lägg MIDI-ingången på spåret där LÄCKAGET sitter (eller routa din kontroll dit) så att noterna och rattarna kommer fram.</p>
+<p class="en">In Bitwig: set the MIDI input on the track LÄCKAGET is on (or route your controller there) so the notes and knobs reach it.</p>
 </div>
 
 <h2 class="sv">Snabbstart</h2><h2 class="en">Quick start</h2>
@@ -129,9 +146,9 @@
 <p class="en">However you turn it, LÄCKAGET cannot blow up: a soft ceiling catches the peaks and the dirt has automatic level. Silence in always gives silence out.</p>
 </div>
 
-<h2>201 <span class="sv">lägen</span><span class="en">presets</span></h2>
-<p class="sv">20 lägen gånger 10 underlag, plus fabriksinställningen: GRUNDGATE, DUBGATE, HALKA, BLANKIS, POLYRYTM, TRIOLER, STAMNING, SMUTSIG, EKOKAMMARE, PINGPONG, STÖKIGT och MINIMAL. Tärningen på varje ring slumpar ringen (MÅL behålls), tärningen i GLID slumpar glidet och <b>ALLT</b> slumpar allt.</p>
-<p class="en">20 modes times 10 surfaces, plus the factory setting: BASIC GATE, DUB GATE, SKID, BLACK ICE, POLYRHYTHM, TRIPLETS, STUTTER, DIRTY, ECHO CHAMBER, PING-PONG, MESSY and MINIMAL. The die on each ring randomises that ring (the target is kept), the die in SLIDE randomises the slide and <b>ALL</b> randomises everything.</p>
+<h2>221 <span class="sv">lägen</span><span class="en">presets</span></h2>
+<p class="sv">22 lägen gånger 10 underlag, plus fabriksinställningen: GRUNDGATE, DUBGATE, HALKA, BLANKIS, POLYRYTM, TRIOLER, STAMNING, SMUTSIG, EKOKAMMARE, PINGPONG, STÖKIGT och MINIMAL. Tärningen på varje ring slumpar ringen (MÅL behålls), tärningen i GLID slumpar glidet och <b>ALLT</b> slumpar allt.</p>
+<p class="en">22 modes times 10 surfaces, plus the factory setting: BASIC GATE, DUB GATE, SKID, BLACK ICE, POLYRHYTHM, TRIPLETS, STUTTER, DIRTY, ECHO CHAMBER, PING-PONG, MESSY and MINIMAL. The die on each ring randomises that ring (the target is kept), the die in SLIDE randomises the slide and <b>ALL</b> randomises everything.</p>
 <p class="sv">LÄCKAGET 2 ersätter version 1 (den trasiga kylanläggningen). Låtar sparade med version 1 öppnas med standardläget.</p>
 <p class="en">LÄCKAGET 2 replaces version 1 (the broken refrigeration plant). Songs saved with version 1 open with the default setting.</p>
 
