@@ -155,6 +155,58 @@ int main()
         CHECK (a == b, "loopen ger olika antal slag");
     }
 
+
+    // 10. 2.1: tyst in = tyst ut för alla 16 mål, med RULL, SPÖK, ÖS och MOTOR på max
+    {
+        double worst = 0;
+        for (int mal = 0; mal < kNumMal; ++mal)
+        {
+            Settings st; for (auto& r : st.ring) { r.mal = mal; r.djup = 1; r.slir = 0.7f; r.rull = 4; r.spok = 1; r.farg = 1; }
+            st.os = 1; st.motor = 1; st.bredd = 1; st.avfrost = 1; st.stok = 1;
+            Lackaget m; m.prepare (SR, 256); m.setSettings (st); m.reset();
+            testloop::Stereo sil; sil.L.assign ((size_t) (SR * 2), 0.f); sil.R = sil.L;
+            worst = std::max (worst, peak (run (m, sil)));
+        }
+        std::printf ("TYST 2.1 peak %.2e (16 mål)\n", worst);
+        CHECK (worst == 0.0, "brus med tyst in (2.1)");
+    }
+
+    // 11. RULL, CHANS, VÄND, SPÖK räknar rätt
+    {
+        Settings st; st.ring[0] = { 16, 5, 2, MalVolym, 0.f, 1.f, 0.f, 0.f, .6f, .4f };
+        st.ring[0].rull = 3;
+        const int rull = countHits (st, 0, 8.0 - 0.001);
+        st.ring[0].rull = 1; st.ring[0].chans = 0.f;
+        const int chans0 = countHits (st, 0, 8.0 - 0.001);
+        st.ring[0].chans = 1.f; st.ring[0].vand = true;
+        const int vand = countHits (st, 0, 8.0 - 0.001);
+        st.ring[0].vand = false; st.ring[0].spok = 1.f;
+        const int spok = countHits (st, 0, 8.0 - 0.001);
+        std::printf ("RULL     %d slag (20 x 1, rull räknas som 1), CHANS 0: %d, VÄND: %d (väntat 44), SPÖK: %d\n", rull, chans0, vand, spok);
+        CHECK (rull == 20, "RULL ändrar antalet huvudslag");
+        CHECK (chans0 == 0, "CHANS 0 spelar ändå");
+        CHECK (vand == 44, "VÄND fel");
+        CHECK (spok > 20 && spok < 64, "SPÖK fel");
+    }
+
+    // 12. varje mål gör något med ljudet, och håller sig under taket
+    {
+        bool ok = true; double worst = 0;
+        for (int mal = 0; mal < kNumMal; ++mal)
+        {
+            Settings st; for (auto& r : st.ring) { r.mal = mal; r.djup = 1; r.farg = 0.5f; }
+            Lackaget m; m.prepare (SR, 256); m.setSettings (st); m.reset();
+            auto o = run (m, loop);
+            double diff = 0; for (size_t i = 0; i < o.size(); ++i) diff += std::fabs (o.L[i] - loop.L[i]) + std::fabs (o.R[i] - loop.R[i]);
+            diff /= (double) o.size();
+            worst = std::max (worst, peak (o));
+            if (diff < 0.002 || ! finite (o)) { std::printf ("  mål %s gör nästan inget (%.4f)\n", kMalNamn[mal], diff); ok = false; }
+        }
+        std::printf ("MÅL 2.1  alla 16 påverkar ljudet: %s, peak %.2f\n", ok ? "ja" : "NEJ", worst);
+        CHECK (ok, "ett mål gör inget");
+        CHECK (worst < 1.0, "över taket");
+    }
+
     std::printf (failures ? "\n%d FEL\n" : "\nALLT OK\n", failures);
     return failures ? 1 : 0;
 }

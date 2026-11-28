@@ -58,7 +58,7 @@ jobs:
       - name: Rendera panelbilder (till hemsidan och Payhip)
         run: |
           ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-sv.png sv 1 0 6
-          ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-en.png en 1 31 8
+          ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-en.png en 1 131 8
           ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-en-2x.png en 2 41 8
           ./build/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-las.png en 0.75 0 2 locked
           ./build-demo/LackagetSnapshot_artefacts/Release/LackagetSnapshot LACKAGET-panel-demo.png en 1 0 6

@@ -6,7 +6,7 @@ using namespace lackaget;
 
 namespace
 {
-const char* const kSmoothRing[] = { "vrid", "djup", "slir", "drag", "kant", "svans" };
+const char* const kSmoothRing[] = { "vrid", "djup", "slir", "drag", "kant", "svans", "farg", "chans", "spok" };
 }
 
 LackagetProcessor::LackagetProcessor()
@@ -23,8 +23,10 @@ LackagetProcessor::LackagetProcessor()
         ri[(size_t) r].slag = apvts.getRawParameterValue (pid::ring (r, "slag"));
         ri[(size_t) r].takt = apvts.getRawParameterValue (pid::ring (r, "takt"));
         ri[(size_t) r].mal  = apvts.getRawParameterValue (pid::ring (r, "mal"));
+        ri[(size_t) r].rull = apvts.getRawParameterValue (pid::ring (r, "rull"));
+        ri[(size_t) r].vand = apvts.getRawParameterValue (pid::ring (r, "vand"));
     }
-    for (const auto* id : { &pid::grepp, &pid::accent, &pid::stok, &pid::eko, &pid::mix, &pid::ut })
+    for (const auto* id : { &pid::grepp, &pid::accent, &pid::stok, &pid::eko, &pid::mix, &pid::ut, &pid::os, &pid::motor, &pid::bredd, &pid::avfrost })
         sm[(size_t) k++].raw = apvts.getRawParameterValue (*id);
     jassert (k == NumSmoothed);
     pAccentSlag = apvts.getRawParameterValue (pid::accentslag);
@@ -64,7 +66,7 @@ bool LackagetProcessor::presetAllowed (int index)
 
 bool LackagetProcessor::demoOpen (const juce::String& id)
 {
-    return id == pid::ring (0, "slir") || id == pid::grepp || id == pid::mix || id == pid::ut || id == pid::las;
+    return id == pid::ring (0, "slir") || id == pid::grepp || id == pid::mix || id == pid::ut || id == pid::las || id == pid::os;
 }
 
 void LackagetProcessor::captureDemoLocks()
@@ -116,8 +118,12 @@ void LackagetProcessor::pullSettings (Settings& s, bool snap)
         ring.takt = (int) ri[(size_t) r].takt->load();
         ring.mal  = (int) ri[(size_t) r].mal->load();
         ring.vrid = v (k++); ring.djup = v (k++); ring.slir = v (k++); ring.drag = v (k++); ring.kant = v (k++); ring.svans = v (k++);
+        ring.farg = v (k++); ring.chans = v (k++); ring.spok = v (k++);
+        ring.rull = (int) ri[(size_t) r].rull->load();
+        ring.vand = ri[(size_t) r].vand->load() > 0.5f;
     }
     s.grepp = v (k++); s.accent = v (k++); s.stok = v (k++); s.eko = v (k++); s.mix = v (k++); s.ut = v (k++);
+    s.os = v (k++); s.motor = v (k++); s.bredd = v (k++); s.avfrost = v (k++);
     s.accentSlag = (int) pAccentSlag->load();
     s.las = pLas->load() > 0.5f || notesHeld > 0;
     s.seed = (uint32_t) pSeed->load();
@@ -196,9 +202,13 @@ void LackagetProcessor::writeSettings (const Settings& s)
         setPlain (pid::ring (r, "vrid"), ring.vrid); setPlain (pid::ring (r, "djup"), ring.djup);
         setPlain (pid::ring (r, "slir"), ring.slir); setPlain (pid::ring (r, "drag"), ring.drag);
         setPlain (pid::ring (r, "kant"), ring.kant); setPlain (pid::ring (r, "svans"), ring.svans);
+        setPlain (pid::ring (r, "farg"), ring.farg); setPlain (pid::ring (r, "rull"), (float) ring.rull);
+        setPlain (pid::ring (r, "chans"), ring.chans); setPlain (pid::ring (r, "spok"), ring.spok);
+        setPlain (pid::ring (r, "vand"), ring.vand ? 1.f : 0.f);
     }
     setPlain (pid::grepp, s.grepp); setPlain (pid::accent, s.accent); setPlain (pid::accentslag, (float) s.accentSlag);
     setPlain (pid::stok, s.stok); setPlain (pid::eko, s.eko); setPlain (pid::seed, (float) s.seed);
+    setPlain (pid::motor, s.motor); setPlain (pid::bredd, s.bredd); setPlain (pid::avfrost, s.avfrost);   // ÖS rörs inte: den är din
 }
 
 void LackagetProcessor::applyPreset (int index)
@@ -235,6 +245,11 @@ void LackagetProcessor::randomiseRing (int r)
     setPlain (pid::ring (r, "drag"), f (-0.3f, 0.3f));
     setPlain (pid::ring (r, "kant"), f (0.3f, 1.f));
     setPlain (pid::ring (r, "svans"), f (0.1f, 0.8f));
+    setPlain (pid::ring (r, "farg"), f (0.1f, 0.9f));
+    setPlain (pid::ring (r, "rull"), (float) (rnd.nextFloat() < 0.7f ? 1 : 2 + rnd.nextInt (3)));
+    setPlain (pid::ring (r, "chans"), rnd.nextFloat() < 0.6f ? 1.f : f (0.6f, 1.f));
+    setPlain (pid::ring (r, "spok"), rnd.nextFloat() < 0.6f ? 0.f : f (0.1f, 0.6f));
+    setPlain (pid::ring (r, "vand"), rnd.nextFloat() < 0.12f ? 1.f : 0.f);
     currentPreset.store (-1);   // MÅL behålls: man väljer själv vad ringen ska styra
 }
 
@@ -246,6 +261,7 @@ void LackagetProcessor::randomiseGlid()
     setPlain (pid::accentslag, (float) (3 + rnd.nextInt (5)));
     setPlain (pid::stok, rnd.nextFloat() < 0.5f ? f (0.f, 0.1f) : f (0.1f, 0.6f));
     setPlain (pid::eko, f (0.2f, 0.8f)); setPlain (pid::seed, (float) (1 + rnd.nextInt (9999)));
+    setPlain (pid::motor, rnd.nextFloat() < 0.5f ? 0.f : f (0.1f, 0.6f)); setPlain (pid::bredd, f (0.f, 0.7f)); setPlain (pid::avfrost, f (0.f, 0.8f));
     currentPreset.store (-1);
 }
 

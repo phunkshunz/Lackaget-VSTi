@@ -5,7 +5,7 @@
 LÄCKAGET 2 är helt ombyggd (SLIRA-motorn). Den gamla kylanläggningen (version 1) finns kvar i git-historiken.
 
 - **3 RINGAR**: egen längd (STEG), egna slag (SLAG), egen takt (1/32 till 1/4 med trioler). Olika längder ger polyrytmer.
-- **MÅL**: varje ring styr en sak: **VOLYM** (gate), **PAN**, **SMUTS** (mättning) eller **EKO** (pingpong 3/16).
+- **MÅL**: varje ring styr en av 16 saker: VOLYM, PAN, SMUTS, EKO, FILTER, PUMP, KROSS, SUB, ISPROPP, BAKLÄNGES, HOPPA, HALVFART, OMKAST, TRYCKFALL, FLASHGAS, KONDENS.
 - **SLIR**: ringen vrider sig långsamt, inte i hela steg. Slagen halkar av rutnätet och hittar tillbaka.
 - **DRAG**, **KANT**, **SVANS**: vartannat steg släpar eller rusar, hård eller mjuk start, kort eller lång svans.
 - **GLID**: **GREPP** (rutnätet drar i slagen), **ACCENT** med eget glidande mönster, **STÖK** (seedat, samma varje varv), **EKO**.
@@ -13,7 +13,7 @@ LÄCKAGET 2 är helt ombyggd (SLIRA-motorn). Den gamla kylanläggningen (version
 - Snurrande ringar och en spårvy som visar var slagen ligger jämfört med rutnätet.
 - Tyst in = tyst ut. Ingen latens.
 
-Status: 2.0 (28 nov 2026): ny motor, ny panel 1080 × 620, 121 lägen, SV/EN, tärningar på varje del. Fullversion (låst med samma licensnycklar som förut) och gratis demo för Mac, Windows och Linux.
+Status: 2.1 (28 nov 2026): 16 mål (FILTER, PUMP, KROSS, SUB, ISPROPP, BAKLÄNGES, HOPPA, HALVFART, OMKAST, TRYCKFALL, FLASHGAS, KONDENS nya), RULL/CHANS/SPÖK/VÄND/FÄRG per ring, ÖS/MOTOR/BREDD/AVFROST, panel 1200 × 640, 201 lägen, SV/EN, tärningar på varje del. Fullversion (låst med samma licensnycklar som förut) och gratis demo för Mac, Windows och Linux.
 
 ![LÄCKAGET](docs/LACKAGET-panel.png)
 

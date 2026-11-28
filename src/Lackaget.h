@@ -1,17 +1,25 @@
 #pragma once
-// LÄCKAGET 2: SLIRA-motorn.
+// LÄCKAGET 2 (SLIRA-motorn)
 //
 // Tre euklidiska ringar som sakta glider runt, av rutnätet och tillbaka igen.
-// Varje ring styr en sak i ljudet: VOLYM (gate), PAN, SMUTS (mättnad) eller EKO.
+// Varje ring styr en sak i ljudet (MÅL). 16 mål:
+//   VOLYM, PAN, SMUTS, EKO                         (2.0)
+//   FILTER, PUMP, KROSS, SUB                       (2.1: forma ljudet)
+//   ISPROPP, BAKLÄNGES, HOPPA, HALVFART, OMKAST,   (2.1: hacka om ljudet ur ett minne
+//   TRYCKFALL                                       av de senaste sekunderna)
+//   FLASHGAS, KONDENS                              (2.1: kylljud)
+// FÄRG är ringens extraratt. Den betyder olika saker för olika mål (se kFargNamn).
 //
-//  - SLIR   hur fort och åt vilket håll ringen vrider sig. Inte i hela steg:
-//           slagen halkar av rutnätet lite i taget och hittar hem efter några takter.
-//  - GREPP  rutnätet drar i slagen. Högt grepp: slagen stannar kvar på rutan en stund
-//           och slinker sedan snabbt vidare till nästa.
+//  - SLIR   hur fort och åt vilket håll ringen vrider sig, inte i hela steg.
+//  - GREPP  rutnätet drar i slagen.
 //  - DRAG   vartannat steg släpar eller rusar.
-//  - LÅS    alla ringar tillbaka till rutnätet, direkt. Bra till ett drop.
-//  - STÖK   slag som hoppas över och små timingfel. Samma ställe i takten låter
-//           likadant varje gång (det är seedat, inte slump).
+//  - RULL   varje slag blir 1-4 snabba upprepningar.
+//  - CHANS  sannolikhet att ett slag spelar. SPÖK: svaga extraslag i pauserna. VÄND: slag blir paus.
+//  - LÅS    alla ringar tillbaka till rutnätet.
+//  - STÖK   slag som hoppas över och små timingfel. Allt slumpat är seedat: samma ställe
+//           i takten låter likadant varje gång.
+//  - ÖS     en ratt som skruvar upp allt. MOTOR: bandmättning på utgången. BREDD: stereo.
+//  - AVFROSTNING: hur länge ISPROPP och de andra minnesmålen hänger kvar.
 //
 // Tyst in = tyst ut. Ingen JUCE här, så motorn kan testas fristående.
 
@@ -25,13 +33,33 @@ namespace lackaget {
 
 constexpr int kNumRingar = 3;
 constexpr int kMaxSteg = 32;
+constexpr int kMaxRull = 4;
 
 constexpr int kNumTakt = 6;
 inline constexpr const char* kTaktNamn[kNumTakt] = { "1/32", "1/16T", "1/16", "1/8T", "1/8", "1/4" };
 inline constexpr double kTaktPpq[kNumTakt] = { 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.5, 1.0 };
 
-enum Mal { MalVolym, MalPan, MalSmuts, MalEko, kNumMal };
-inline constexpr const char* kMalNamn[kNumMal] = { "VOLYM", "PAN", "SMUTS", "EKO" };
+enum Mal
+{
+    MalVolym, MalPan, MalSmuts, MalEko,
+    MalFilter, MalPump, MalKross, MalSub,
+    MalIspropp, MalBaklanges, MalHoppa, MalHalvfart, MalOmkast, MalTryckfall,
+    MalFlashgas, MalKondens,
+    kNumMal
+};
+inline constexpr const char* kMalNamn[kNumMal] = {
+    "VOLYM", "PAN", "SMUTS", "EKO",
+    "FILTER", "PUMP", "KROSS", "SUB",
+    "ISPROPP", "BAKLÄNGES", "HOPPA", "HALVFART", "OMKAST", "TRYCKFALL",
+    "FLASHGAS", "KONDENS" };
+// vad FÄRG gör för varje mål (visas i panelen)
+inline constexpr const char* kFargNamn[kNumMal] = {
+    "MJUKHET", "BREDD", "VÄRME", "LJUS",
+    "TON", "KURVA", "BITAR", "BOTTEN",
+    "LÄNGD", "LÄNGD", "HOPP", "FART", "RÄCKVIDD", "FALL",
+    "BUBBLOR", "DROPPAR" };
+
+inline bool malMinne (int m) { return m >= MalIspropp && m <= MalTryckfall; }
 
 struct Ring
 {
@@ -42,6 +70,11 @@ struct Ring
     float drag = 0.f;     // -1..1: vartannat steg tidigt/sent
     float kant = 0.6f;    // 0 mjuk .. 1 hård
     float svans = 0.4f;   // 0 kort .. 1 lång
+    float farg = 0.5f;    // 0..1, betyder olika för olika mål
+    int rull = 1;         // 1..4 upprepningar per slag
+    float chans = 1.f;    // 0..1
+    float spok = 0.f;     // 0..1
+    bool vand = false;
 };
 
 struct Settings
@@ -52,6 +85,10 @@ struct Settings
     int accentSlag = 5;     // slag av 16
     float stok = 0.f;
     float eko = 0.4f;
+    float os = 0.f;         // ÖS
+    float motor = 0.f;
+    float bredd = 0.f;
+    float avfrost = 0.3f;   // AVFROSTNING
     float mix = 1.f;
     float ut = 0.f;         // dB
     bool las = false;
@@ -92,6 +129,9 @@ inline double greppa (double x, double g)
     return x - g * std::sin (tau * x) / tau;
 }
 
+// ÖS: samma uträkning i motorn och i testerna
+inline float osDjup (float djup, float os) { return std::min (1.f, djup * (1.f + os * 0.6f) + os * 0.15f); }
+
 class Lackaget
 {
 public:
@@ -100,17 +140,20 @@ public:
     void prepare (double sampleRate, int /*maxBlock*/)
     {
         fs = sampleRate > 0 ? sampleRate : 48000.0;
-        const size_t len = (size_t) (fs * 2.6) + 8;   // räcker för 0,75 slag ner till 18 BPM
+        const size_t len = (size_t) (fs * 2.6) + 8;   // EKO: räcker för 0,75 slag ner till 18 BPM
         dl.assign (len, 0.f); dr.assign (len, 0.f);
+        kl.assign ((size_t) (fs * 0.9) + 8, 0.f); kr.assign (kl.size(), 0.f);   // KONDENS
+        histN = (int) (fs * 12.0);                    // minnet: 12 s räcker för en hel takt i 20 BPM
+        hl.assign ((size_t) histN, 0.f); hr.assign ((size_t) histN, 0.f);
         lockCoef = (float) (1.0 - std::exp (-1.0 / (0.04 * fs)));
         reset();
     }
 
     void reset()
     {
-        std::fill (dl.begin(), dl.end(), 0.f);
-        std::fill (dr.begin(), dr.end(), 0.f);
-        w = 0; lpL = lpR = 0.f; delaySmp = -1.0;
+        for (auto* v : { &dl, &dr, &kl, &kr, &hl, &hr }) std::fill (v->begin(), v->end(), 0.f);
+        w = kw = 0; wc = 0; lpL = lpR = klpL = klpR = 0.f; delaySmp = dripSmp = -1.0;
+        subL = subR = 0.f; motL = motR = 0.f;
         for (auto& r : rs) r = RingState {};
         lock = st.las ? 1.f : 0.f;
         synced = false;
@@ -138,8 +181,11 @@ public:
     {
         const double dp = bpm / 60.0 / fs;           // ppq per sampel
         const double dBar = dp / 4.0;
-        const double stepSecBase = 60.0 / bpm;       // ett slag i sekunder
+        const double beatSec = 60.0 / bpm;
+        const double beatS = beatSec * fs;
         const double g = std::clamp ((double) st.grepp, 0.0, 1.0);
+        const float os = std::clamp (st.os, 0.f, 1.f);
+        const float stok = std::min (1.f, st.stok + os * 0.25f);
 
         if (! synced)
         {   // förankra glidet i låtens position, så samma ställe låter likadant varje gång
@@ -147,40 +193,63 @@ public:
             synced = true;
         }
 
-        struct Pre { double stepPpq, speed, rotSteps; int hold; float aCoef, dCoef; };
-        std::array<Pre, kNumRingar> pre {};
         for (int i = 0; i < kNumRingar; ++i)
         {
             const auto& r = st.ring[(size_t) i];
             auto& p = pre[(size_t) i];
             p.stepPpq = kTaktPpq[std::clamp (r.takt, 0, kNumTakt - 1)];
-            p.speed = slirFart (r.slir);
+            p.stepS = p.stepPpq * beatS;
+            p.speed = slirFart (r.slir) * (1.0 + os * 0.8);
             p.rotSteps = std::floor ((double) r.vrid * (double) std::clamp (r.steg, 1, kMaxSteg) + 0.5);
-            const double stepSec = p.stepPpq * stepSecBase;
+            const double stepSec = p.stepPpq * beatSec;
             const double kant = std::clamp ((double) r.kant, 0.0, 1.0), svans = std::clamp ((double) r.svans, 0.0, 1.0);
             const double att = 0.0006 + (1.0 - kant) * (1.0 - kant) * 0.03;
             p.aCoef = (float) (1.0 - std::exp (-1.0 / (att * fs)));
-            p.hold = (int) (svans * 0.55 * stepSec * fs);
-            const double tau = stepSec * (0.06 + svans * svans * 1.6) * (0.6 + 0.4 * (1.0 - kant));
+            p.hold = (int) (svans * 0.55 * stepSec * fs / std::max (1, r.rull));
+            const double tau = stepSec * (0.06 + svans * svans * 1.6) * (0.6 + 0.4 * (1.0 - kant)) / std::sqrt ((double) std::max (1, r.rull));
             p.dCoef = (float) std::exp (-1.0 / (std::max (0.002, tau) * fs));
+            p.djup = osDjup (std::clamp (r.djup, 0.f, 1.f), os);
+            p.farg = std::clamp (r.farg, 0.f, 1.f);
         }
 
-        const double fb = 0.2 + 0.62 * std::clamp ((double) st.eko, 0.0, 1.0);
-        const float wet = (float) (0.3 + 0.45 * std::clamp ((double) st.eko, 0.0, 1.0));
-        const double targetDelay = std::min (0.75 * stepSecBase * fs, (double) dl.size() - 4.0);
+        const double eko = std::min (1.0, (double) st.eko + os * 0.2);
+        const double fb = 0.2 + 0.62 * eko;
+        const float wet = (float) (0.3 + 0.45 * eko);
+        const double targetDelay = std::min (0.75 * beatS, (double) dl.size() - 4.0);
         if (delaySmp < 0) delaySmp = targetDelay;
         const float lockTarget = st.las ? 1.f : 0.f;
         const float mix = std::clamp (st.mix, 0.f, 1.f);
         const float outGain = std::pow (10.f, st.ut / 20.f);
-        const int dn = (int) dl.size();
+        const float motor = std::min (1.f, std::clamp (st.motor, 0.f, 1.f) + os * 0.5f);
+        const float motDrive = 1.f + motor * 4.f, motMake = std::pow (motDrive, -0.7f);
+        const float bredd = std::clamp (st.bredd, 0.f, 1.f);
+        const float avCoef = (float) std::exp (-1.0 / (fs * (0.005 + (double) st.avfrost * st.avfrost * 0.6)));
+        const int dn = (int) dl.size(), kn = (int) kl.size();
+
+        // KONDENS och SUB: inställningen tas från den första ringen med det målet
+        double dripTarget = beatS * 0.125; float subFarg = 0.5f;
+        for (int i = kNumRingar - 1; i >= 0; --i)
+        {
+            if (st.ring[(size_t) i].mal == MalKondens) dripTarget = beatS * (1.0 / 16.0 + pre[(size_t) i].farg * (3.0 / 16.0));
+            if (st.ring[(size_t) i].mal == MalSub) subFarg = pre[(size_t) i].farg;
+        }
+        dripTarget = std::min (dripTarget, (double) kn - 4.0);
+        if (dripSmp < 0) dripSmp = dripTarget;
+        const float subCoef = (float) (1.0 - std::exp (-6.283185307 * (40.0 + subFarg * 100.0) / fs));
 
         for (int t = 0; t < n; ++t)
         {
             const double ppq = ppqNow + (double) t * dp;
             lock += (lockTarget - lock) * lockCoef;
+            const float inL = L[t], inR = R[t];
 
+            // minnet: torrt ljud in, så att minnesmålen kan läsa de senaste sekunderna
+            hl[(size_t) (wc % histN)] = inL; hr[(size_t) (wc % histN)] = inR;
+            ++wc;
+
+            float xl = inL, xr = inR;
             float gVol = 1.f; bool anyVol = false;
-            float pan = 0.f, smuts = 0.f, send = 0.f;
+            float gPump = 1.f, pan = 0.f, smuts = 0.f, send = 0.f, drip = 0.f, sub = 0.f;
 
             for (int i = 0; i < kNumRingar; ++i)
             {
@@ -200,26 +269,46 @@ public:
                     const int steg = std::clamp (r.steg, 1, kMaxSteg), slag = std::clamp (r.slag, 0, steg);
                     for (long long k = (long long) std::floor (s.prevQ) - 1; k <= (long long) std::floor (q) + 1; ++k)
                     {
-                        if (! euklid ((int) (k % steg), steg, slag)) continue;
                         const uint32_t kk = (uint32_t) (k & 0xffffffff);
+                        const bool bit = euklid ((int) (k % steg), steg, slag) != r.vand;
+                        float strength = 1.f;
+                        if (! bit)
+                        {   // SPÖK: svaga slag i pauserna
+                            if (r.spok <= 0.f || hashF (st.seed, (uint32_t) i * 7 + 5, kk) >= r.spok * 0.6f) continue;
+                            strength = 0.32f;
+                        }
                         float off = (k & 1) ? r.drag * 0.45f : 0.f;
-                        off += (hashF (st.seed, (uint32_t) i * 7 + 1, kk) - 0.5f) * st.stok * 0.35f;
+                        off += (hashF (st.seed, (uint32_t) i * 7 + 1, kk) - 0.5f) * stok * 0.35f;
                         const double th = (double) k + off;
                         if (! (s.prevQ < th && th <= q)) continue;
-                        if (hashF (st.seed, (uint32_t) i * 7 + 2, kk) < st.stok * 0.45f) continue;   // STÖK: slaget hoppas över
+                        if (hashF (st.seed, (uint32_t) i * 7 + 2, kk) < stok * 0.45f) continue;          // STÖK: slaget hoppas över
+                        if (bit && hashF (st.seed, (uint32_t) i * 7 + 4, kk) >= r.chans) continue;       // CHANS
 
                         // ACCENT: eget euklidiskt mönster på 16-delar, som vrider sig ett steg varannan takt
                         const double hitPpq = (th + phi) * p.stepPpq;
                         const long long six = (long long) std::floor (hitPpq * 4.0 + 1.0e-6);
                         const long long accShift = (long long) std::floor (hitPpq / 8.0);
                         const bool acc = euklid ((int) (((six - accShift) % 16 + 16) % 16), 16, std::clamp (st.accentSlag, 0, 16));
-                        s.peak = acc ? 1.f : 1.f - std::clamp (st.accent, 0.f, 1.f) * 0.7f;
-                        s.attacking = true; s.holdLeft = p.hold;
+                        const float peak = strength * (acc ? 1.f : 1.f - std::clamp (st.accent, 0.f, 1.f) * 0.7f);
                         // PAN: varannat slag vänster/höger, STÖK vänder ibland på det
-                        s.side = ((s.hits & 1) ? -1.f : 1.f) * (hashF (st.seed, (uint32_t) i * 7 + 3, kk) < st.stok * 0.5f ? -1.f : 1.f);
+                        s.side = ((s.hits & 1) ? -1.f : 1.f) * (hashF (st.seed, (uint32_t) i * 7 + 3, kk) < stok * 0.5f ? -1.f : 1.f);
+                        trigger (i, peak, kk, beatS);
+                        s.rollLeft = std::clamp (r.rull, 1, kMaxRull) - 1;
+                        s.rollInterval = p.stepS / (double) std::clamp (r.rull, 1, kMaxRull);
+                        s.rollTimer = s.rollInterval;
+                        s.rollPeak = peak;
+                        s.rollK = kk;
                         ++s.hits;
                     }
                     s.prevQ = q;
+                }
+
+                // RULL: resten av upprepningarna inom steget
+                if (s.rollLeft > 0 && (s.rollTimer -= 1.0) <= 0.0)
+                {
+                    s.rollPeak *= 0.82f;
+                    trigger (i, s.rollPeak, s.rollK + 0x10000u * (uint32_t) s.rollLeft, beatS);
+                    --s.rollLeft; s.rollTimer += s.rollInterval;
                 }
 
                 // kuvert
@@ -228,46 +317,147 @@ public:
                 else s.env *= p.dCoef;
                 if (s.env < 1.0e-6f) s.env = 0.f;
 
-                const float d = std::clamp (r.djup, 0.f, 1.f);
+                const float d = p.djup;
                 if (d < 0.001f) continue;
+                const float e = s.env * d;
                 switch (r.mal)
                 {
                     case MalVolym: { const float gi = 1.f - d * (1.f - s.env); gVol = anyVol ? std::max (gVol, gi) : gi; anyVol = true; break; }
-                    case MalPan:   pan += s.side * s.env * d; break;
-                    case MalSmuts: smuts = std::max (smuts, s.env * d); break;
-                    case MalEko:   send += s.env * d; break;
-                    default: break;
+                    case MalPan:   pan += s.side * e * (0.6f + 0.4f * p.farg); break;
+                    case MalSmuts: smuts = std::max (smuts, e * (0.6f + 0.8f * p.farg)); break;
+                    case MalEko:   send += e; break;
+                    case MalPump:  gPump *= 1.f - d * std::pow (s.env, 0.4f + p.farg * 1.6f); break;
+                    case MalSub:   sub = std::max (sub, e); break;
+                    case MalKondens: drip += e; break;
+                    case MalFilter:
+                    {   // lågpass som öppnar på slaget. FÄRG = grundton
+                        const double fc = std::min (0.45 * fs, 60.0 * std::pow (2.0, (double) p.farg * 7.0 + (double) e * 6.5));
+                        const float gg = (float) std::tan (3.14159265358979 * fc / fs);
+                        const float k = 2.f - 2.f * (0.5f + 0.25f * s.peak);
+                        const float a1 = 1.f / (1.f + gg * (gg + k)), a2 = gg * a1, a3 = gg * a2;
+                        auto svf = [&] (float x, float& ic1, float& ic2)
+                        {
+                            const float v3 = x - ic2, v1 = a1 * ic1 + a2 * v3, v2 = ic2 + a2 * ic1 + a3 * v3;
+                            ic1 = 2.f * v1 - ic1; ic2 = 2.f * v2 - ic2;
+                            return v2;
+                        };
+                        xl = svf (xl, s.f1l, s.f2l); xr = svf (xr, s.f1r, s.f2r);
+                        break;
+                    }
+                    case MalKross:
+                    {   // färre bitar och lägre samplingsfrekvens på slaget. FÄRG = hur hårt
+                        if (e > 0.002f)
+                        {
+                            const float hold = 1.f + e * (1.f + p.farg * 30.f);
+                            if ((s.crushT += 1.f) >= hold) { s.crushT -= hold; s.crushL = xl; s.crushR = xr; }
+                            const float levels = std::pow (2.f, 15.f - e * (9.f + p.farg * 3.f));
+                            const float cl = std::round (s.crushL * levels) / levels, cr = std::round (s.crushR * levels) / levels;
+                            const float a = std::min (1.f, e * 1.5f);
+                            xl += (cl - xl) * a; xr += (cr - xr) * a;
+                        }
+                        else { s.crushL = xl; s.crushR = xr; }
+                        break;
+                    }
+                    case MalFlashgas:
+                    {   // bubblor: snabb, ostadig amplitudmodulering på slaget
+                        s.flashPh += s.flashRate / fs;
+                        if (s.flashPh > 1.0) s.flashPh -= 1.0;
+                        const double ph = 6.283185307 * s.flashPh;
+                        const float m = 0.5f + 0.5f * (float) std::sin (ph + 0.9 * std::sin (ph * 2.37));
+                        const float gg = 1.f - e * m * 0.9f;
+                        xl *= gg; xr *= gg;
+                        break;
+                    }
+                    default:
+                        if (malMinne (r.mal))
+                        {
+                            s.va = std::max (e, s.va * avCoef);   // AVFROSTNING: hänger kvar efter slaget
+                            if (s.va > 0.0005f && s.voiceOn)
+                            {
+                                float vl, vr, edge;
+                                readVoice (s, vl, vr, edge);
+                                const float a = std::min (1.f, s.va * 1.2f) * edge;
+                                xl += (vl - xl) * a; xr += (vr - xr) * a;
+                            }
+                            s.vt += 1.0;
+                        }
+                        break;
                 }
             }
 
-            const float inL = L[t], inR = R[t];
-            float xl = inL * gVol, xr = inR * gVol;
+            xl *= gVol * gPump; xr *= gVol * gPump;
 
             if (smuts > 0.0005f)
             {
-                const float drive = 1.f + smuts * 14.f, makeup = std::pow (drive, -0.78f);
+                const float drive = 1.f + smuts * 14.f * (1.f + os), makeup = std::pow (drive, -0.78f);
                 const float sl = std::tanh (xl * drive) * makeup, sr = std::tanh (xr * drive) * makeup;
-                xl += (sl - xl) * smuts; xr += (sr - xr) * smuts;
+                const float a = std::min (1.f, smuts);
+                xl += (sl - xl) * a; xr += (sr - xr) * a;
+            }
+
+            // SUB: trycker till botten på slaget
+            subL += (xl - subL) * subCoef; subR += (xr - subR) * subCoef;
+            if (sub > 0.0005f)
+            {
+                const float b = 1.f + sub * 3.f;
+                xl += std::tanh (subL * b * 1.4f) / 1.4f - subL;
+                xr += std::tanh (subR * b * 1.4f) / 1.4f - subR;
             }
 
             pan = std::clamp (pan, -1.f, 1.f);
             if (pan > 0.f)      { xr += xl * pan * 0.7f; xl *= 1.f - pan; }
             else if (pan < 0.f) { xl += xr * -pan * 0.7f; xr *= 1.f + pan; }
 
+            // KONDENS: korta droppar som rinner efter slagen
+            {
+                drip = std::min (drip, 1.f);
+                dripSmp += (dripTarget - dripSmp) * 0.0005;
+                double rp = (double) kw - dripSmp; while (rp < 0) rp += kn;
+                const int i0 = (int) rp, i1 = (i0 + 1) % kn; const float fr = (float) (rp - i0);
+                const float eL = kl[(size_t) i0] + (kl[(size_t) i1] - kl[(size_t) i0]) * fr;
+                const float eR = kr[(size_t) i0] + (kr[(size_t) i1] - kr[(size_t) i0]) * fr;
+                klpL += (eL - klpL) * 0.5f; klpR += (eR - klpR) * 0.5f;
+                kl[(size_t) kw] = (inL + inR) * 0.5f * drip + (eR - klpR * 0.5f) * 0.62f;
+                kr[(size_t) kw] = (eL - klpL * 0.5f) * 0.62f;
+                if (std::fabs (kl[(size_t) kw]) < 1.0e-12f) kl[(size_t) kw] = 0.f;
+                if (std::fabs (kr[(size_t) kw]) < 1.0e-12f) kr[(size_t) kw] = 0.f;
+                kw = (kw + 1) % kn;
+                xl += eL * 0.8f; xr += eR * 0.8f;
+            }
+
             // EKO: pingpong på 3/16, mörknar för varje varv
-            send = std::min (send, 1.f);
-            delaySmp += (targetDelay - delaySmp) * 0.0005;
-            double rp = (double) w - delaySmp; while (rp < 0) rp += dn;
-            const int i0 = (int) rp, i1 = (i0 + 1) % dn; const float fr = (float) (rp - i0);
-            const float eL = dl[(size_t) i0] + (dl[(size_t) i1] - dl[(size_t) i0]) * fr;
-            const float eR = dr[(size_t) i0] + (dr[(size_t) i1] - dr[(size_t) i0]) * fr;
-            lpL += (eL - lpL) * 0.35f; lpR += (eR - lpR) * 0.35f;
-            dl[(size_t) w] = (inL + inR) * 0.5f * send + lpR * (float) fb;
-            dr[(size_t) w] = lpL * (float) fb;
-            if (std::fabs (dl[(size_t) w]) < 1.0e-12f) dl[(size_t) w] = 0.f;
-            if (std::fabs (dr[(size_t) w]) < 1.0e-12f) dr[(size_t) w] = 0.f;
-            w = (w + 1) % dn;
-            xl += eL * wet; xr += eR * wet;
+            {
+                send = std::min (send, 1.f);
+                delaySmp += (targetDelay - delaySmp) * 0.0005;
+                double rp = (double) w - delaySmp; while (rp < 0) rp += dn;
+                const int i0 = (int) rp, i1 = (i0 + 1) % dn; const float fr = (float) (rp - i0);
+                const float eL = dl[(size_t) i0] + (dl[(size_t) i1] - dl[(size_t) i0]) * fr;
+                const float eR = dr[(size_t) i0] + (dr[(size_t) i1] - dr[(size_t) i0]) * fr;
+                lpL += (eL - lpL) * 0.35f; lpR += (eR - lpR) * 0.35f;
+                dl[(size_t) w] = (inL + inR) * 0.5f * send + lpR * (float) fb;
+                dr[(size_t) w] = lpL * (float) fb;
+                if (std::fabs (dl[(size_t) w]) < 1.0e-12f) dl[(size_t) w] = 0.f;
+                if (std::fabs (dr[(size_t) w]) < 1.0e-12f) dr[(size_t) w] = 0.f;
+                w = (w + 1) % dn;
+                xl += eL * wet; xr += eR * wet;
+            }
+
+            // MOTOR: bandmättning, lite mörkare ju hårdare
+            if (motor > 0.001f)
+            {
+                const float ml = std::tanh (xl * motDrive) * motMake, mr = std::tanh (xr * motDrive) * motMake;
+                const float tone = 1.f - motor * 0.55f;
+                motL += (ml - motL) * tone; motR += (mr - motR) * tone;
+                xl = motL; xr = motR;
+            }
+            else { motL = xl; motR = xr; }
+
+            // BREDD
+            if (bredd > 0.001f)
+            {
+                const float m = 0.5f * (xl + xr), sd = 0.5f * (xl - xr) * (1.f + bredd * 1.2f);
+                xl = m + sd; xr = m - sd;
+            }
 
             float ol = (inL + (xl - inL) * mix) * outGain, orr = (inR + (xr - inR) * mix) * outGain;
             ol = ol / std::sqrt (std::sqrt (1.f + ol * ol * ol * ol));   // mjukt tak, rör knappt låga nivåer
@@ -287,21 +477,122 @@ public:
     float lockAmount() const { return lock; }
 
 private:
+    struct Pre { double stepPpq = 0.25, stepS = 0, speed = 0, rotSteps = 0; int hold = 0; float aCoef = 0, dCoef = 0, djup = 0, farg = 0; };
+
     struct RingState
     {
         double drift = 0, phi = 0, q = 0, prevQ = 0;
         bool valid = false, attacking = false;
         float env = 0, peak = 1, side = 1;
         int holdLeft = 0, hits = 0;
+        // RULL
+        int rollLeft = 0; double rollTimer = 0, rollInterval = 0; float rollPeak = 1; uint32_t rollK = 0;
+        // FILTER, KROSS, FLASHGAS
+        float f1l = 0, f2l = 0, f1r = 0, f2r = 0, crushT = 0, crushL = 0, crushR = 0;
+        double flashPh = 0, flashRate = 30;
+        // minnesmålen
+        bool voiceOn = false; int vmode = 0;
+        long long vStart = 0; double vLoop = 0, vt = 0, vPos = 0, vRate = 1; float va = 0, vPeak = 1;
     };
+
+    void trigger (int i, float peak, uint32_t kk, double beatS)
+    {
+        auto& s = rs[(size_t) i];
+        const auto& r = st.ring[(size_t) i];
+        const auto& p = pre[(size_t) i];
+        s.peak = peak; s.attacking = true; s.holdLeft = p.hold;
+        s.flashRate = 18.0 + 55.0 * (double) hashF (st.seed, (uint32_t) i * 7 + 6, kk) * (0.5 + p.farg);
+        if (! malMinne (r.mal)) return;
+
+        // minnesmålen: bestäm vad som ska spelas ur minnet från det här slaget
+        const long long now = wc;
+        const double f = p.farg;
+        s.voiceOn = true; s.vmode = r.mal; s.vt = 0; s.vPeak = peak; s.vRate = 1.0;
+        switch (r.mal)
+        {
+            case MalIspropp:   // kort bit som loopar: fryser fast
+                s.vLoop = std::max (64.0, p.stepS * std::pow (2.0, -3.0 + f * 3.0));
+                s.vStart = now - (long long) s.vLoop; break;
+            case MalHoppa:     // hoppar tillbaka 1/8 till 1 slag och upprepar
+                s.vLoop = std::max (64.0, beatS * std::pow (2.0, -3.0 + std::floor (f * 3.99)));
+                s.vStart = now - (long long) s.vLoop; break;
+            case MalBaklanges: // baklänges i bitar
+                s.vLoop = std::max (64.0, p.stepS * (0.5 + f * 1.5));
+                s.vStart = now - 1; break;
+            case MalHalvfart:  // segare och segare
+                s.vRate = 0.5 - 0.25 * f; s.vStart = now - 1; s.vPos = 0; break;
+            case MalOmkast:    // en annan sextondel ur senaste takten
+            {
+                const double s16 = beatS / 4.0;
+                const int maxBack = 2 + (int) (f * 14.0);
+                const int back = 1 + (int) (hashF (st.seed, (uint32_t) i * 7 + 7, kk) * (float) maxBack);
+                s.vLoop = std::max (64.0, s16);
+                s.vStart = now - (long long) (s16 * back); break;
+            }
+            case MalTryckfall: // tonhöjden rasar
+                s.vStart = now - 1; s.vPos = 0; break;
+            default: break;
+        }
+        const long long oldest = std::max (0LL, wc - histN + 8);
+        if (s.vStart < oldest) s.vStart = oldest;
+    }
+
+    float hist (const std::vector<float>& h, double absPos) const
+    {
+        // aldrig före det äldsta i minnet och aldrig efter det senaste (och aldrig före start)
+        const double lo = (double) std::max (0LL, wc - histN + 4), hi = (double) std::max (0LL, wc - 2);
+        absPos = std::clamp (absPos, lo, std::max (lo, hi));
+        const long long i0 = (long long) std::floor (absPos);
+        const float fr = (float) (absPos - (double) i0);
+        const float a = h[(size_t) (i0 % histN)], b = h[(size_t) ((i0 + 1) % histN)];
+        return a + (b - a) * fr;
+    }
+
+    void readVoice (RingState& s, float& vl, float& vr, float& edge)
+    {
+        double pos = 0; edge = 1.f;
+        auto loopEdge = [&] (double ph, double len)
+        {
+            const double fade = std::min (0.002 * fs, len * 0.25);
+            return (float) std::min ({ 1.0, ph / fade, (len - ph) / fade });
+        };
+        switch (s.vmode)
+        {
+            case MalIspropp: case MalHoppa: case MalOmkast:
+            {
+                const double ph = std::fmod (s.vt, s.vLoop);
+                pos = (double) s.vStart + ph; edge = loopEdge (ph, s.vLoop); break;
+            }
+            case MalBaklanges:
+            {
+                const double ph = std::fmod (s.vt, s.vLoop);
+                pos = (double) s.vStart - ph; edge = loopEdge (ph, s.vLoop); break;
+            }
+            case MalHalvfart:
+                s.vPos += s.vRate; pos = (double) s.vStart + s.vPos; break;
+            case MalTryckfall:
+            {
+                const float prog = s.vPeak > 0 ? std::clamp (1.f - s.env / s.vPeak, 0.f, 1.f) : 1.f;
+                const double f = pre[(size_t) (&s - rs.data())].farg;
+                s.vPos += std::max (0.05, 1.0 - (0.3 + 0.7 * f) * (double) prog);
+                pos = (double) s.vStart + s.vPos; break;
+            }
+            default: break;
+        }
+        vl = hist (hl, pos); vr = hist (hr, pos);
+        edge = std::clamp (edge, 0.f, 1.f);
+    }
 
     Settings st;
     std::array<RingState, kNumRingar> rs {};
-    double fs = 48000.0, bpm = 120.0, ppqNow = 0.0, expectedPpq = 0.0, delaySmp = -1.0;
+    std::array<Pre, kNumRingar> pre {};
+    double fs = 48000.0, bpm = 120.0, ppqNow = 0.0, expectedPpq = 0.0, delaySmp = -1.0, dripSmp = -1.0;
     bool synced = false;
-    float lock = 0.f, lockCoef = 0.001f, lpL = 0.f, lpR = 0.f;
-    std::vector<float> dl, dr;
-    int w = 0;
+    float lock = 0.f, lockCoef = 0.001f, lpL = 0.f, lpR = 0.f, klpL = 0.f, klpR = 0.f;
+    float subL = 0.f, subR = 0.f, motL = 0.f, motR = 0.f;
+    std::vector<float> dl, dr, kl, kr, hl, hr;
+    int w = 0, kw = 0, histN = 1;
+    long long wc = 0;
 };
 
 } // namespace lackaget

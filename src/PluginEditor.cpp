@@ -292,6 +292,10 @@ public:
             { "drag",  "DRAG",  "Vartannat steg släpar (höger) eller rusar (vänster)" },
             { "kant",  "KANT",  "Mjuk eller hård start på varje slag" },
             { "svans", "SVANS", "Hur länge varje slag ringer ut" },
+            { "farg",  "FÄRG",  "Ringens extraratt. Den gör olika saker för olika MÅL: namnet under ratten visar vad" },
+            { "rull",  "RULL",  "Varje slag blir 1 till 4 snabba upprepningar, som en trumvirvel" },
+            { "chans", "CHANS", "Hur stor chans varje slag har att spela. Samma slag spelar varje varv (seedat)" },
+            { "spok",  "SPÖK",  "Svaga extraslag i pauserna mellan de riktiga slagen" },
         };
         for (const auto& k : ks)
         {
@@ -306,7 +310,13 @@ public:
         for (const auto* t : kTaktNamn) taktBox.addItem (t, taktBox.getNumItems() + 1);
         malAtt = std::make_unique<ComboAtt> (p.apvts, pid::ring (idx, "mal"), malBox);
         taktAtt = std::make_unique<ComboAtt> (p.apvts, pid::ring (idx, "takt"), taktBox);
-        malBox.setTooltip (sprak::trU ("Vad ringen styr: VOLYM öppnar och stänger, PAN slänger åt sidorna, SMUTS mättar, EKO skickar till ekot"));
+        malBox.setTooltip (sprak::trU ("Vad ringen styr. Forma ljudet: VOLYM, PAN, SMUTS, EKO, FILTER, PUMP, KROSS, SUB. Hacka om ljudet: ISPROPP, BAKLÄNGES, HOPPA, HALVFART, OMKAST, TRYCKFALL. Kylljud: FLASHGAS, KONDENS"));
+        vandBtn.setButtonText (sprak::trU ("VÄND"));
+        vandBtn.setClickingTogglesState (true);
+        vandBtn.setTooltip (sprak::trU ("VÄND: slag blir paus och paus blir slag"));
+        vandAtt = std::make_unique<ButtonAtt> (p.apvts, pid::ring (idx, "vand"), vandBtn);
+        addAndMakeVisible (vandBtn);
+        uppdateraFarg();
         taktBox.setTooltip (sprak::trU ("Hur långt ett steg är"));
         addAndMakeVisible (malBox); addAndMakeVisible (taktBox);
         dice.onClick = [this] { dice.roll(); proc.randomiseRing (idx); };
@@ -331,29 +341,41 @@ public:
 
     void resized() override
     {
-        auto r = getLocalBounds().reduced (10, 8);
+        auto r = getLocalBounds().reduced (10, 6);
         r.removeFromLeft (4);
-        auto col = r.removeFromLeft (92);
-        tagArea = col.removeFromTop (24);
-        col.removeFromTop (8);
-        malBox.setBounds (col.removeFromTop (24));
-        col.removeFromTop (6);
-        taktBox.setBounds (col.removeFromTop (24));
+        auto col = r.removeFromLeft (100);
+        tagArea = col.removeFromTop (22);
+        col.removeFromTop (5);
+        malBox.setBounds (col.removeFromTop (23));
+        col.removeFromTop (5);
+        auto row = col.removeFromTop (23);
+        taktBox.setBounds (row.removeFromLeft (56));
+        row.removeFromLeft (4);
+        vandBtn.setBounds (row);
         r.removeFromLeft (8);
         dice.setBounds (r.removeFromRight (26).withHeight (26));
         r.removeFromRight (4);
         const int w = r.getWidth() / (int) knobs.size();
-        for (auto& k : knobs) k->setBounds (r.removeFromLeft (w).withSizeKeepingCentre (w, juce::jmin (r.getHeight(), 92)));
+        for (auto& k : knobs) k->setBounds (r.removeFromLeft (w).withSizeKeepingCentre (w, juce::jmin (r.getHeight(), 90)));
+    }
+
+    // FÄRG får namn efter vad den gör för ringens MÅL
+    void uppdateraFarg()
+    {
+        const int m = juce::jlimit (0, kNumMal - 1, (int) proc.apvts.getRawParameterValue (pid::ring (idx, "mal"))->load());
+        if (m != shownMal) { shownMal = m; knobs[8]->setLabel (sprak::trU (kFargNamn[m])); }
     }
 
     std::vector<std::unique_ptr<Knob>> knobs;
     juce::ComboBox malBox, taktBox;
+    juce::TextButton vandBtn;
     DiceButton dice { sprak::trU ("Slumpa den här ringen (MÅL behålls)") };
 
 private:
     LackagetProcessor& proc;
-    int idx;
+    int idx, shownMal = -1;
     std::unique_ptr<ComboAtt> malAtt, taktAtt;
+    std::unique_ptr<ButtonAtt> vandAtt;
     juce::Rectangle<int> tagArea;
 };
 
@@ -393,12 +415,16 @@ public:
             { &accMon, &pid::accentslag, "MÖNSTER",       "Hur många accenter på 16 steg. Mönstret vrider sig ett steg varannan takt" },
             { &stok,   &pid::stok,       "STÖK",          "Slag som hoppas över och små timingfel. Samma ställe i takten låter likadant varje varv" },
             { &eko,    &pid::eko,        "EKO",           "Pingpong-ekot på 3/16 som EKO-ringarna skickar till: längd och nivå" },
-            { &fro,    &pid::seed,       "SERIENUMMER",   "Vilket STÖK-mönster. Byt för ett nytt mönster med samma känsla" },
+            { &fro,    &pid::seed,       "SERIENR",       "Vilket STÖK-mönster. Byt för ett nytt mönster med samma känsla" },
+            { &os,     &pid::os,         "ÖS",            "En ratt som skruvar upp allt: djup, fart, stök, smuts, eko och motor" },
+            { &motor,  &pid::motor,      "MOTOR",         "Bandmättning på hela utgången. Fetare och lite mörkare" },
+            { &bredd,  &pid::bredd,      "BREDD",         "Stereobredd på det som kommer ut" },
+            { &avfrost,&pid::avfrost,    "AVFROST",       "Hur länge ISPROPP, HOPPA, OMKAST och de andra minnesmålen hänger kvar efter slaget" },
         };
         for (const auto& x : gs)
         {
             x.k->attach (proc.apvts, *x.id, sprak::trU (x.label));
-            x.k->setAccent (sodium);
+            x.k->setAccent (x.k == &os ? larmRod : sodium);
             x.k->slider.setTooltip (sprak::trU (x.tip));
             addAndMakeVisible (*x.k);
         }
@@ -459,16 +485,16 @@ public:
         r.reduce (14, 0);
         r.removeFromBottom (12);
         r.removeFromTop (4);
-        auto left = r.removeFromLeft (392);
+        auto left = r.removeFromLeft (370);
         r.removeFromLeft (12);
 
-        ringArea = left.removeFromTop (416);
+        ringArea = left.removeFromTop (390);
         ringView.setBounds (ringArea.reduced (12, 10).withTrimmedTop (22));
         left.removeFromTop (8);
         sparArea = left;
         sparView.setBounds (sparArea.reduced (12, 10).withTrimmedTop (22));
 
-        const int rh = 116;
+        const int rh = 114;
         for (auto& rp : rings) { rp->setBounds (r.removeFromTop (rh)); r.removeFromTop (8); }
         glidArea = r;
         {
@@ -480,8 +506,8 @@ public:
             lasBtn.setBounds (lasCol.removeFromTop (54).reduced (0, 4));
             hintArea = lasCol.reduced (0, 2);
             a.removeFromRight (10);
-            Knob* ks[] = { &grepp, &accent, &accMon, &stok, &eko, &fro };
-            const int w = a.getWidth() / 6;
+            Knob* ks[] = { &os, &grepp, &accent, &accMon, &stok, &eko, &motor, &bredd, &avfrost, &fro };
+            const int w = a.getWidth() / 10;
             for (auto* k : ks) k->setBounds (a.removeFromLeft (w).withSizeKeepingCentre (w, juce::jmin (a.getHeight(), 86)));
         }
         about->setBounds (getLocalBounds());
@@ -497,7 +523,7 @@ private:
     {
         ringView.tick();
         sparView.tick();
-        for (auto& rp : rings) rp->repaint (0, 0, 140, 40);
+        for (auto& rp : rings) { rp->uppdateraFarg(); rp->repaint (0, 0, 140, 40); }
         const float l = proc.lockNu.load();
         if (std::abs (l - lasBtn.lit) > 0.02f) { lasBtn.lit = l; lasBtn.repaint(); }
         const int cur = proc.currentPreset.load();
@@ -540,13 +566,13 @@ private:
 
     void setupDemo()
     {
-        std::vector<juce::Component*> l { &accent, &accMon, &stok, &eko, &fro, &glidDice };
+        std::vector<juce::Component*> l { &accent, &accMon, &stok, &eko, &fro, &motor, &bredd, &avfrost, &glidDice };
         for (int i = 0; i < kNumRingar; ++i)
         {
             auto& rp = *rings[(size_t) i];
             for (int k = 0; k < (int) rp.knobs.size(); ++k)
                 if (! (i == 0 && k == 4)) l.push_back (rp.knobs[(size_t) k].get());   // RING A SLIR är öppen
-            l.push_back (&rp.malBox); l.push_back (&rp.taktBox); l.push_back (&rp.dice);
+            l.push_back (&rp.malBox); l.push_back (&rp.taktBox); l.push_back (&rp.vandBtn); l.push_back (&rp.dice);
         }
         demoLocked = l;
         const auto tip = sprak::trU ("Finns i fullversionen");
@@ -559,7 +585,7 @@ private:
         }
         allt.setVisible (false);
         buyBtn.setButtonText (sprak::trU ("KÖP FULLVERSION"));
-        buyBtn.setTooltip (sprak::trU ("Lås upp allt i LÄCKAGET: alla rattar, 121 lägen och tärningarna"));
+        buyBtn.setTooltip (sprak::trU ("Lås upp allt i LÄCKAGET: alla rattar, 201 lägen och tärningarna"));
         buyBtn.setColour (juce::TextButton::buttonColourId, sodium);
         buyBtn.setColour (juce::TextButton::textColourOffId, juce::Colours::black);
         buyBtn.onClick = [] { juce::URL (licens::kKopUrl).launchInDefaultBrowser(); };
@@ -599,7 +625,7 @@ private:
     juce::TextButton prev, next, buyBtn;
     DiceButton allt { sprak::trU ("Slumpa en helt ny glidning"), "ALLT" };
     DiceButton glidDice { sprak::trU ("Slumpa GLID") };
-    Knob mix, ut, grepp, accent, accMon, stok, eko, fro;
+    Knob mix, ut, grepp, accent, accMon, stok, eko, fro, os, motor, bredd, avfrost;
     std::array<std::unique_ptr<RingPanel>, kNumRingar> rings;
     LasButton lasBtn;
     std::unique_ptr<ButtonAtt> lasAtt;

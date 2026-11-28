@@ -74,7 +74,6 @@ inline constexpr Par kOrdlista[] =
     { "LÅS: alla ringar tillbaka till rutnätet direkt. Bra till ett drop. En hållen MIDI-not gör samma sak", "LOCK: all rings back on the grid at once. Great for a drop. A held MIDI note does the same" },
     { "Slumpa GLID", "Randomise SLIDE" },
     { "Slumpa en helt ny glidning", "Randomise a whole new slide" },
-    { "Lås upp allt i LÄCKAGET: alla rattar, 121 lägen och tärningarna", "Unlock everything in LÄCKAGET: every knob, 121 presets and the dice" },
 
     // presetlistan: lägen
     { "FABRIK", "FACTORY" },
@@ -93,6 +92,30 @@ inline constexpr Par kOrdlista[] =
     { "MINIMAL", "MINIMAL" },
     // presetlistan: underlag
     { "OLJA", "OIL" }, { "GRUS", "GRAVEL" }, { "SNÖSLASK", "SLUSH" }, { "SÅPA", "SOAP" }, { "LERA", "CLAY" },
-    { "DIESEL", "DIESEL" }, { "DAGG", "DEW" }, { "FROST", "FROST" }, { "KONDENS", "CONDENSATION" },
+    { "DIESEL", "DIESEL" }, { "DAGG", "DEW" }, { "FROST", "FROST" }, { "KONDENS", "CONDENSATE" },
+
+    // ---- 2.1
+    { "FILTER", "FILTER" }, { "PUMP", "PUMP" }, { "KROSS", "CRUSH" }, { "SUB", "SUB" },
+    { "ISPROPP", "ICE PLUG" }, { "BAKLÄNGES", "REVERSE" }, { "HOPPA", "JUMP BACK" }, { "HALVFART", "HALF SPEED" },
+    { "OMKAST", "SHUFFLE" }, { "TRYCKFALL", "PRESSURE DROP" }, { "FLASHGAS", "FLASH GAS" },
+    { "FÄRG", "COLOUR" }, { "RULL", "ROLL" }, { "CHANS", "CHANCE" }, { "SPÖK", "GHOST" }, { "VÄND", "FLIP" },
+    { "ÖS", "PUSH" }, { "MOTOR", "MOTOR" }, { "BREDD", "WIDTH" }, { "AVFROSTNING", "DEFROST" }, { "AVFROST", "DEFROST" }, { "SERIENR", "SERIAL" },
+    // vad FÄRG gör
+    { "MJUKHET", "SOFTNESS" }, { "VÄRME", "HEAT" }, { "LJUS", "BRIGHT" }, { "TON", "TONE" }, { "KURVA", "CURVE" },
+    { "BITAR", "BITS" }, { "BOTTEN", "BOTTOM" }, { "LÄNGD", "LENGTH" }, { "HOPP", "JUMP" }, { "FART", "SPEED" },
+    { "RÄCKVIDD", "REACH" }, { "FALL", "DROP" }, { "BUBBLOR", "BUBBLES" }, { "DROPPAR", "DRIPS" },
+    { "Ringens extraratt. Den gör olika saker för olika MÅL: namnet under ratten visar vad", "The ring's extra knob. It does different things for different targets: the name under the knob shows what" },
+    { "Varje slag blir 1 till 4 snabba upprepningar, som en trumvirvel", "Each hit becomes 1 to 4 fast repeats, like a drum roll" },
+    { "Hur stor chans varje slag har att spela. Samma slag spelar varje varv (seedat)", "The chance each hit has to play. The same hits play every time round (seeded)" },
+    { "Svaga extraslag i pauserna mellan de riktiga slagen", "Weak extra hits in the gaps between the real hits" },
+    { "VÄND: slag blir paus och paus blir slag", "FLIP: hits become gaps and gaps become hits" },
+    { "Vad ringen styr. Forma ljudet: VOLYM, PAN, SMUTS, EKO, FILTER, PUMP, KROSS, SUB. Hacka om ljudet: ISPROPP, BAKLÄNGES, HOPPA, HALVFART, OMKAST, TRYCKFALL. Kylljud: FLASHGAS, KONDENS",
+      "What the ring controls. Shape the sound: VOLUME, PAN, DIRT, ECHO, FILTER, PUMP, CRUSH, SUB. Chop the sound: ICE PLUG, REVERSE, JUMP BACK, HALF SPEED, SHUFFLE, PRESSURE DROP. Refrigeration sounds: FLASH GAS, CONDENSATE" },
+    { "En ratt som skruvar upp allt: djup, fart, stök, smuts, eko och motor", "One knob that turns everything up: depth, speed, mess, dirt, echo and motor" },
+    { "Bandmättning på hela utgången. Fetare och lite mörkare", "Tape saturation on the whole output. Fatter and a little darker" },
+    { "Stereobredd på det som kommer ut", "Stereo width of what comes out" },
+    { "Hur länge ISPROPP, HOPPA, OMKAST och de andra minnesmålen hänger kvar efter slaget", "How long ICE PLUG, JUMP BACK, SHUFFLE and the other memory targets hang on after the hit" },
+    { "Lås upp allt i LÄCKAGET: alla rattar, 201 lägen och tärningarna", "Unlock everything in LÄCKAGET: every knob, 201 presets and the dice" },
+    { "RULLNING", "ROLLS" }, { "FILTERBANA", "FILTER TRACK" }, { "PUMPHUS", "PUMP HOUSE" }, { "KROSSVERK", "CRUSHER" },
 };
 } // namespace sprak

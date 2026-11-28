@@ -168,6 +168,7 @@ public:
     }
 
     void setAccent (juce::Colour c) { slider.setColour (juce::Slider::rotarySliderFillColourId, c); }
+    void setLabel (const juce::String& l) { if (l != name) { name = l; repaint(); } }
 
     // SIDA: kompakt läge. Ratten till vänster, namn och värde till höger.
     bool sida = false;

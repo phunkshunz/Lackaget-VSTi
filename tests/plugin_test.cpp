@@ -71,8 +71,9 @@ int main()
     // 2. Tyst in = tyst ut, med allt på max
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
-        for (int r = 0; r < kNumRingar; ++r) { setParam (p, pid::ring (r, "slir"), 1.f); setParam (p, pid::ring (r, "djup"), 1.f); setParam (p, pid::ring (r, "mal"), (float) (r + 1)); }
-        setParam (p, pid::stok, 1.f); setParam (p, pid::eko, 1.f);
+        for (int r = 0; r < kNumRingar; ++r) { setParam (p, pid::ring (r, "slir"), 1.f); setParam (p, pid::ring (r, "djup"), 1.f); setParam (p, pid::ring (r, "mal"), (float) (8 + r * 2));
+                                               setParam (p, pid::ring (r, "rull"), 4.f); setParam (p, pid::ring (r, "spok"), 1.f); }
+        setParam (p, pid::stok, 1.f); setParam (p, pid::eko, 1.f); setParam (p, pid::os, 1.f); setParam (p, pid::motor, 1.f);
         testloop::Stereo sil; sil.L.assign ((size_t) (SR * 3), 0.f); sil.R = sil.L;
         auto o = run (p, h, sil);
         std::printf ("TYST     peak %.2e\n", std::max (peak (o.L), peak (o.R)));
@@ -109,6 +110,7 @@ int main()
     if (! LackagetProcessor::isDemo)
     {
         LackagetProcessor a; setParam (a, pid::ring (1, "steg"), 11.f); setParam (a, pid::ring (2, "slir"), -0.42f);
+        setParam (a, pid::ring (2, "rull"), 3.f); setParam (a, pid::ring (0, "vand"), 1.f); setParam (a, pid::os, 0.66f);
         setParam (a, pid::ring (0, "mal"), 3.f); setParam (a, pid::ut, -6.f); setParam (a, pid::seed, 1234.f);
         juce::MemoryBlock mb; a.getStateInformation (mb);
         LackagetProcessor b; b.setStateInformation (mb.getData(), (int) mb.getSize());
@@ -117,6 +119,7 @@ int main()
                      g (pid::ring (2, "slir")), (int) g (pid::ring (0, "mal")), g (pid::ut), (int) g (pid::seed), (int) mb.getSize());
         CHECK ((int) g (pid::ring (1, "steg")) == 11 && std::fabs (g (pid::ring (2, "slir")) + 0.42f) < 0.002f && (int) g (pid::ring (0, "mal")) == 3
                && std::fabs (g (pid::ut) + 6.f) < 0.05f && (int) g (pid::seed) == 1234, "state not restored");
+        CHECK ((int) g (pid::ring (2, "rull")) == 3 && g (pid::ring (0, "vand")) > 0.5f && std::fabs (g (pid::os) - 0.66f) < 0.002f, "2.1 state not restored");
         // en låt sparad med LÄCKAGET 1 (annan tagg) kraschar inte och ger standardläget
         juce::XmlElement old ("LACKAGET"); old.setAttribute ("preset", 5);
         juce::MemoryBlock ob; juce::AudioProcessor::copyXmlToBinary (old, ob);
@@ -190,7 +193,7 @@ int main()
             worst = std::max ({ worst, peak (o.L), peak (o.R) });
         }
         std::printf ("LÄGEN    %d presets in %d categories: finite %s, highest peak %.2f\n", n, (int) presetCats().size(), ok ? "yes" : "NO", worst);
-        CHECK (n == 121, "expected 121 presets");
+        CHECK (n == 201, "expected 201 presets");
         CHECK (ok, "a preset broke");
         CHECK (worst <= 0.95, "a preset went over the ceiling");
         p.randomiseAll(); CHECK (p.currentPreset.load() == -1, "ALLT did not leave the preset");

@@ -8,9 +8,11 @@
 namespace lackaget::pid {
 // per ring: "r1_steg", "r2_slir" osv.
 inline juce::String ring (int r, const char* namn) { return "r" + juce::String (r + 1) + "_" + namn; }
-inline const char* const kRingNamn[] = { "steg", "slag", "takt", "mal", "vrid", "djup", "slir", "drag", "kant", "svans" };
+inline const char* const kRingNamn[] = { "steg", "slag", "takt", "mal", "vrid", "djup", "slir", "drag", "kant", "svans",
+                                         "farg", "rull", "chans", "spok", "vand" };   // de fem sista: 2.1
 inline const juce::String grepp = "grepp", accent = "accent", accentslag = "accentslag", stok = "stok", eko = "eko",
-    mix = "mix", ut = "ut", las = "las", seed = "seed";
+    mix = "mix", ut = "ut", las = "las", seed = "seed",
+    os = "os", motor = "motor", bredd = "bredd", avfrost = "avfrost";   // 2.1
 }
 
 namespace lackaget {
@@ -30,7 +32,7 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     };
 
     StringArray takt; for (const auto* t : kTaktNamn) takt.add (t);
-    StringArray mal;  for (const auto* m : kMalNamn) mal.add (String::fromUTF8 (m));
+    StringArray mal;  for (const auto* m : kMalNamn) mal.add (String::fromUTF8 (m));   // nya mål läggs alltid sist
 
     for (int r = 0; r < kNumRingar; ++r)
     {
@@ -46,6 +48,12 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
         knob (pid::ring (r, "drag"),  n + "DRAG",  rd.drag, true);
         knob (pid::ring (r, "kant"),  n + "KANT",  rd.kant);
         knob (pid::ring (r, "svans"), n + "SVANS", rd.svans);
+        // 2.1
+        knob (pid::ring (r, "farg"),  n + String::fromUTF8 (u8"FÄRG"), rd.farg);
+        l.add (std::make_unique<AudioParameterInt> (ParameterID { pid::ring (r, "rull"), 1 }, n + "RULL", 1, kMaxRull, rd.rull));
+        knob (pid::ring (r, "chans"), n + "CHANS", rd.chans);
+        knob (pid::ring (r, "spok"),  n + String::fromUTF8 (u8"SPÖK"), rd.spok);
+        l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::ring (r, "vand"), 1 }, n + String::fromUTF8 (u8"VÄND"), rd.vand));
     }
     knob (pid::grepp,  "GREPP",  d.grepp);
     knob (pid::accent, "ACCENT", d.accent);
@@ -57,6 +65,11 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
            NormalisableRange<float> (-24.f, 12.f, 0.1f), d.ut, AudioParameterFloatAttributes().withLabel ("dB")));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::las, 1 }, String::fromUTF8 (u8"LÅS"), false));
     l.add (std::make_unique<AudioParameterInt> (ParameterID { pid::seed, 1 }, "SERIENUMMER", 1, 9999, 1));
+    // 2.1
+    knob (pid::os,      String::fromUTF8 (u8"ÖS"), d.os);
+    knob (pid::motor,   "MOTOR", d.motor);
+    knob (pid::bredd,   "BREDD", d.bredd);
+    knob (pid::avfrost, "AVFROSTNING", d.avfrost);
     return l;
 }
 

@@ -73,11 +73,11 @@ private:
     juce::Random rnd;
 
     struct Smoothed { std::atomic<float>* raw = nullptr; juce::LinearSmoothedValue<float> v; };
-    // per ring: vrid, djup, slir, drag, kant, svans. Sedan grepp, accent, stök, eko, mix, ut
-    static constexpr int kRingKnobs = 6;
-    static constexpr int NumSmoothed = lackaget::kNumRingar * kRingKnobs + 6;
+    // per ring: vrid, djup, slir, drag, kant, svans, färg, chans, spök. Sedan grepp, accent, stök, eko, mix, ut, ös, motor, bredd, avfrost
+    static constexpr int kRingKnobs = 9;
+    static constexpr int NumSmoothed = lackaget::kNumRingar * kRingKnobs + 10;
     std::array<Smoothed, NumSmoothed> sm;
-    struct RingInts { std::atomic<float> *steg = nullptr, *slag = nullptr, *takt = nullptr, *mal = nullptr; };
+    struct RingInts { std::atomic<float> *steg = nullptr, *slag = nullptr, *takt = nullptr, *mal = nullptr, *rull = nullptr, *vand = nullptr; };
     std::array<RingInts, lackaget::kNumRingar> ri;
     std::atomic<float> *pAccentSlag = nullptr, *pLas = nullptr, *pSeed = nullptr;
 
