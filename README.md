@@ -10,6 +10,7 @@ LÄCKAGET 2 är helt ombyggd (SLIRA-motorn). Den gamla kylanläggningen (version
 - **DRAG**, **KANT**, **SVANS**: vartannat steg släpar eller rusar, hård eller mjuk start, kort eller lång svans.
 - **GLID**: **GREPP** (rutnätet drar i slagen), **ACCENT** med eget glidande mönster, **STÖK** (seedat, samma varje varv), **EKO**.
 - **LÅS**: alla ringar tillbaka på rutnätet direkt. Går att trigga med en hållen MIDI-not.
+- **SPELA**: SPOLA, BROMS, HALKA (håll, eller MIDI C#1/D1/D#1), TIDVATTEN, TRÖGHET, KOPPLING, DUELL, KICKSTART, TRYCKVAKT, FILL, SLIRPLATTA, eget mönster (klicka på ringarna), MIDI C3+ = SLAG.
 - Snurrande ringar och en spårvy som visar var slagen ligger jämfört med rutnätet.
 - Tyst in = tyst ut. Ingen latens.
 

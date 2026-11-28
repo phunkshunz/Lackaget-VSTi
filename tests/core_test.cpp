@@ -207,6 +207,67 @@ int main()
         CHECK (worst < 1.0, "över taket");
     }
 
+    // 13. SPELA: SPOLA, BROMS, HALKA, TIDVATTEN, KOPPLING, DUELL, KICKSTART, FILL, EGET MÖNSTER, MIDI-SLAG
+    {
+        auto phiAfter = [&] (Settings st, double secs, const testloop::Stereo* in = nullptr, Lackaget* keep = nullptr)
+        {
+            Lackaget local; Lackaget& m = keep ? *keep : local;
+            m.prepare (SR, 256); m.setSettings (st); m.reset();
+            testloop::Stereo sil; sil.L.assign ((size_t) (SR * secs), 0.f); sil.R = sil.L;
+            run (m, in ? *in : sil, 120.0);
+            return m.ringVis (0).phi;
+        };
+        Settings base; base.ring[0].slir = 0.2f; base.grepp = 0.f;
+        const float p0 = phiAfter (base, 6.0);
+        Settings sp = base; sp.spola = true;
+        const float p1 = phiAfter (sp, 6.0);
+        std::printf ("SPOLA    phi %.2f -> %.2f\n", p0, p1);
+        CHECK (std::fabs (p1) > std::fabs (p0) * 4.f, "SPOLA snurrar inte");
+
+        Settings br = base; br.broms = true;
+        const int hb = countHits (br, 0, 8.0), hn = countHits (base, 0, 8.0);
+        std::printf ("BROMS    %d slag (utan broms %d)\n", hb, hn);
+        CHECK (hb < hn / 2, "BROMS stannar inte");
+
+        Settings ha = base; ha.halka = true;
+        const float p2 = phiAfter (ha, 3.0);
+        std::printf ("HALKA    phi %.2f\n", p2);
+        CHECK (std::fabs (p2 - phiAfter (base, 3.0)) > 1.f, "HALKA gör inget");
+
+        Settings ti = base; ti.ring[0].slir = 0.f; ti.tidvatten = 1.f; ti.tidLangd = 0;
+        const float p3 = phiAfter (ti, 8.0);
+        std::printf ("TIDVATTEN phi %.2f\n", p3);
+        CHECK (std::fabs (p3) > 0.3f, "TIDVATTEN gör inget");
+
+        Settings ko = base; ko.ring[1].slir = 0.f; ko.koppling = 1.f;
+        Lackaget mk; phiAfter (ko, 4.0, nullptr, &mk);
+        std::printf ("KOPPLING phi B %.2f\n", mk.ringVis (1).phi);
+        CHECK (std::fabs (mk.ringVis (1).phi) > 1.f, "KOPPLING knuffar inte");
+
+        Settings du = base; du.duell = 1.f; du.ring[1] = du.ring[0]; du.ring[1].mal = MalPan;
+        Lackaget md; phiAfter (du, 4.0, nullptr, &md);
+        std::printf ("DUELL    %d dueller\n", md.antalDueller());
+        CHECK (md.antalDueller() > 5, "DUELL hittar inga samtidiga slag");
+
+        Settings kc = base; kc.ring[0].slir = 0.9f; kc.kickstart = 1.f;
+        Lackaget mc; phiAfter (kc, 8.0, &loop, &mc);
+        std::printf ("KICKSTART %d kickar hittade (väntat ~17)\n", mc.antalKickar());
+        CHECK (mc.antalKickar() >= 12 && mc.antalKickar() <= 22, "KICKSTART hittar inte kickarna");
+
+        Settings fi = base; fi.fill = 1;
+        const int hf = countHits (fi, 0, 8.0);
+        std::printf ("FILL     %d slag (utan fill %d)\n", hf, hn);
+        CHECK (hf > hn, "FILL fyller inte");
+
+        Settings eg = base; eg.ring[0].slir = 0.f; eg.ring[0].monster = 0xFFFFu;   // alla 16 steg
+        const int he = countHits (eg, 0, 8.0 - 0.001);
+        Settings mo = base; mo.ring[0].slir = 0.f; mo.slagOverride = 8;
+        const int hm = countHits (mo, 0, 8.0 - 0.001);
+        std::printf ("EGET     %d slag (väntat 64), MIDI-SLAG 8: %d (väntat 32)\n", he, hm);
+        CHECK (he == 64, "eget mönster fel");
+        CHECK (hm == 32, "MIDI-SLAG fel");
+    }
+
     std::printf (failures ? "\n%d FEL\n" : "\nALLT OK\n", failures);
     return failures ? 1 : 0;
 }

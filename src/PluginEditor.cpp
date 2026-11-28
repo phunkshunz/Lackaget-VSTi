@@ -85,10 +85,84 @@ public:
 };
 
 //==============================================================================
+// Håll-knapp för SPOLA, BROMS och HALKA: på när man håller musen, av när man släpper.
+// Shift-klick låser den på (klicka igen för att släppa).
+class HoldButton : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    HoldButton (LackagetProcessor& p, const juce::String& paramId, const char* text, juce::Colour c)
+        : proc (p), id (paramId), label (text), colour (c) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    float lit = 0.f;
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        const bool on = proc.apvts.getRawParameterValue (id)->load() > 0.5f;
+        const float a = juce::jmax (lit, on ? 1.f : 0.f);
+        g.setColour (raised.interpolatedWith (colour, a)); g.fillRoundedRectangle (r, 4.0f);
+        g.setColour (on ? colour.brighter (0.3f) : (isMouseOver() ? colour : line2)); g.drawRoundedRectangle (r, 4.0f, 1.0f);
+        g.setColour (a > 0.5f ? ground : ArmColours::text);
+        g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
+        g.drawText (sprak::trU (label), r, juce::Justification::centred);
+    }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (! isEnabled()) return;
+        const bool on = proc.apvts.getRawParameterValue (id)->load() > 0.5f;
+        latched = e.mods.isShiftDown() ? ! on : false;
+        proc.setPlainGui (id, e.mods.isShiftDown() ? (on ? 0.f : 1.f) : 1.f);
+        repaint();
+    }
+    void mouseUp (const juce::MouseEvent&) override { if (! latched) proc.setPlainGui (id, 0.f); repaint(); }
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+private:
+    LackagetProcessor& proc; juce::String id; const char* label; juce::Colour colour; bool latched = false;
+};
+
+//==============================================================================
+// SLIRPLATTA: dra runt. X = slir på alla ringar (vänster bakåt, höger framåt), Y = stök (uppåt mer).
+class XYPad : public juce::Component, public juce::SettableTooltipClient
+{
+public:
+    explicit XYPad (LackagetProcessor& p) : proc (p) { setMouseCursor (juce::MouseCursor::CrosshairCursor); }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        g.setColour (juce::Colour (0xff0f1011)); g.fillRoundedRectangle (r, 5.0f);
+        g.setColour (line); g.drawRoundedRectangle (r, 5.0f, 1.0f);
+        g.setColour (line);
+        g.drawVerticalLine ((int) r.getCentreX(), r.getY() + 4, r.getBottom() - 4);
+        const float x = proc.apvts.getRawParameterValue (pid::platx)->load(), y = proc.apvts.getRawParameterValue (pid::platy)->load();
+        const juce::Point<float> pt (r.getX() + r.getWidth() * (0.5f + 0.5f * x), r.getBottom() - r.getHeight() * y);
+        g.setColour (sodium.withAlpha (0.25f)); g.fillEllipse (juce::Rectangle<float> (26, 26).withCentre (pt));
+        g.setColour (sodium); g.fillEllipse (juce::Rectangle<float> (12, 12).withCentre (pt));
+        g.setColour (muted); g.setFont (juce::FontOptions (9.0f, juce::Font::bold));
+        g.drawText (sprak::trU ("SLIRPLATTA"), r.reduced (6, 4), juce::Justification::topLeft);
+        g.drawText (sprak::trU ("STÖK"), r.reduced (6, 4), juce::Justification::topRight);
+        g.drawText (sprak::trU ("BAKÅT"), r.reduced (6, 4), juce::Justification::bottomLeft);
+        g.drawText (sprak::trU ("FRAMÅT"), r.reduced (6, 4), juce::Justification::bottomRight);
+    }
+    void mouseDown (const juce::MouseEvent& e) override { set (e); }
+    void mouseDrag (const juce::MouseEvent& e) override { set (e); }
+    void mouseDoubleClick (const juce::MouseEvent&) override { proc.setPlainGui (pid::platx, 0.f); proc.setPlainGui (pid::platy, 0.f); repaint(); }
+private:
+    void set (const juce::MouseEvent& e)
+    {
+        if (! isEnabled()) return;
+        auto r = getLocalBounds().toFloat().reduced (1.0f);
+        proc.setPlainGui (pid::platx, juce::jlimit (-1.f, 1.f, ((float) e.x - r.getX()) / r.getWidth() * 2.f - 1.f));
+        proc.setPlainGui (pid::platy, juce::jlimit (0.f, 1.f, (r.getBottom() - (float) e.y) / r.getHeight()));
+        repaint();
+    }
+    LackagetProcessor& proc;
+};
+
+//==============================================================================
 // Läser ringens inställningar direkt ur parametrarna (för ritningen)
 struct RingLas
 {
-    int steg = 16, slag = 4, takt = 2; float drag = 0;
+    int steg = 16, slag = 4, takt = 2; float drag = 0; uint32_t mask = 0;
+    bool bit (long long k) const { Ring r; r.monster = mask; return slagBit (r, (int) (((k % steg) + steg) % steg), steg, slag); }
     static RingLas from (LackagetProcessor& p, int r)
     {
         auto v = [&] (const char* n) { return p.apvts.getRawParameterValue (pid::ring (r, n))->load(); };
@@ -97,6 +171,7 @@ struct RingLas
         x.slag = juce::jlimit (0, x.steg, (int) v ("slag"));
         x.takt = juce::jlimit (0, kNumTakt - 1, (int) v ("takt"));
         x.drag = v ("drag");
+        x.mask = p.monsterNu (r);
         return x;
     }
     // samma förskjutning som motorn (DRAG och STÖK)
@@ -165,7 +240,7 @@ public:
             const long long varv0 = base - (base % rs.steg + rs.steg) % rs.steg;
             for (int s = 0; s < rs.steg; ++s)
             {
-                if (! euklid (s, rs.steg, rs.slag)) continue;
+                if (! rs.bit (s)) continue;
                 const long long k = varv0 + s;
                 const float pk = (float) s + rs.off (k, i, seed, stok) + phi;
                 const float a = kTau * pk / (float) rs.steg;
@@ -206,9 +281,63 @@ public:
         }
     }
 
+    // Klicka på en ring = slå av/på steget (EGET MÖNSTER). Dra = vrid ringen (VRID).
+    // Dubbelklick = tillbaka till euklidiskt.
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        dragRing = ringAt (e.position); dragged = false;
+        if (dragRing >= 0) { startAngle = angleAt (e.position); startVrid = proc.apvts.getRawParameterValue (pid::ring (dragRing, "vrid"))->load(); }
+    }
+    void mouseDrag (const juce::MouseEvent& e) override
+    {
+        if (dragRing < 0 || ! isEnabled()) return;
+        if (e.getDistanceFromDragStart() > 4) dragged = true;
+        if (! dragged) return;
+        float d = (angleAt (e.position) - startAngle) / kTau;
+        float v = startVrid + d;
+        v -= std::floor (v);
+        proc.setPlainGui (pid::ring (dragRing, "vrid"), v);
+    }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        if (dragRing < 0 || dragged || ! isEnabled() || e.getNumberOfClicks() > 1) return;
+        const auto rs = RingLas::from (proc, dragRing);
+        const float phi = proc.vis[(size_t) dragRing].phi.load();
+        const int s = (int) std::floor (angleAt (e.position) / kTau * (float) rs.steg - phi + 0.5f);
+        const int idx = ((s % rs.steg) + rs.steg) % rs.steg;
+        uint32_t mask = rs.mask;
+        if (mask == 0) for (int i = 0; i < rs.steg; ++i) if (rs.bit (i)) mask |= 1u << i;
+        mask ^= 1u << idx;
+        if (mask == 0) return;   // minst ett slag kvar
+        proc.setMonster (dragRing, mask);
+        proc.currentPreset.store (-1);
+    }
+    void mouseDoubleClick (const juce::MouseEvent& e) override
+    {
+        const int r = ringAt (e.position);
+        if (r >= 0 && isEnabled()) proc.setMonster (r, 0);
+    }
+
 private:
+    float rMaxNu() const { return juce::jmin ((float) getWidth(), (float) getHeight()) * 0.5f - 6.0f; }
+    int ringAt (juce::Point<float> p) const
+    {
+        const float d = p.getDistanceFrom (getLocalBounds().toFloat().getCentre());
+        for (int i = 0; i < kNumRingar; ++i)
+            if (std::abs (d - rMaxNu() * (1.0f - 0.27f * (float) i)) < 16.0f) return i;
+        return -1;
+    }
+    float angleAt (juce::Point<float> p) const
+    {
+        const auto c = getLocalBounds().toFloat().getCentre();
+        float a = std::atan2 (p.x - c.x, c.y - p.y);
+        return a < 0 ? a + kTau : a;
+    }
+
     LackagetProcessor& proc;
-    int frame = 0;
+    int frame = 0, dragRing = -1;
+    bool dragged = false;
+    float startAngle = 0, startVrid = 0;
 };
 
 //==============================================================================
@@ -252,14 +381,14 @@ public:
             const long long g0 = (long long) std::floor (bar / stepPpq - rot) - 1, g1 = (long long) std::ceil ((bar + 4.0) / stepPpq - rot) + 1;
             g.setColour (muted.withAlpha (0.7f));
             for (long long k = g0; k <= g1; ++k)
-                if (euklid ((int) (((k % rs.steg) + rs.steg) % rs.steg), rs.steg, rs.slag))
+                if (rs.bit (k))
                 {
                     const double p = ((double) k + rot) * stepPpq;
                     if (p >= bar && p < bar + 4.0) g.fillRect (juce::Rectangle<float> (xOf (p) - 1.0f, lane.getY() + lane.getHeight() * 0.55f, 2.0f, lane.getHeight() * 0.45f));
                 }
             g.setColour (ringFarg (i));
             for (long long k = k0; k <= k1; ++k)
-                if (euklid ((int) (((k % rs.steg) + rs.steg) % rs.steg), rs.steg, rs.slag))
+                if (rs.bit (k))
                 {
                     const double p = ((double) k + rs.off (k, i, seed, stok) + phi) * stepPpq;
                     if (p >= bar && p < bar + 4.0) g.fillRoundedRectangle (juce::Rectangle<float> (xOf (p) - 2.0f, lane.getY(), 4.0f, lane.getHeight() * 0.6f), 1.5f);
@@ -364,6 +493,8 @@ public:
     {
         const int m = juce::jlimit (0, kNumMal - 1, (int) proc.apvts.getRawParameterValue (pid::ring (idx, "mal"))->load());
         if (m != shownMal) { shownMal = m; knobs[8]->setLabel (sprak::trU (kFargNamn[m])); }
+        const bool eget = proc.monsterNu (idx) != 0;
+        if (eget != shownEget) { shownEget = eget; knobs[1]->setLabel (sprak::trU (eget ? "EGET" : "SLAG")); }
     }
 
     std::vector<std::unique_ptr<Knob>> knobs;
@@ -373,7 +504,7 @@ public:
 
 private:
     LackagetProcessor& proc;
-    int idx, shownMal = -1;
+    int idx, shownMal = -1; bool shownEget = false;
     std::unique_ptr<ComboAtt> malAtt, taktAtt;
     std::unique_ptr<ButtonAtt> vandAtt;
     juce::Rectangle<int> tagArea;
@@ -429,10 +560,46 @@ public:
             addAndMakeVisible (*x.k);
         }
         lasAtt = std::make_unique<ButtonAtt> (proc.apvts, pid::las, lasBtn);
-        lasBtn.setTooltip (sprak::trU ("LÅS: alla ringar tillbaka till rutnätet direkt. Bra till ett drop. En hållen MIDI-not gör samma sak"));
+        lasBtn.setTooltip (sprak::trU ("LÅS: alla ringar tillbaka till rutnätet direkt. Bra till ett drop. MIDI: alla noter utom C#1, D1, D#1 och C3 och uppåt"));
         addAndMakeVisible (lasBtn);
-        glidDice.onClick = [this] { glidDice.roll(); proc.randomiseGlid(); };
+        glidDice.onClick = [this] { glidDice.roll(); if (flik == 0) proc.randomiseGlid(); else proc.randomiseSpela(); };
         addAndMakeVisible (glidDice);
+
+        // ---- SPELA: håll-knappar (alltid synliga) och fliken SPELA
+        spolaBtn.setTooltip (sprak::trU ("SPOLA (håll): ringarna snurrar allt fortare, ett färdigt build-up. Släpp och tryck LÅS till droppet. Shift-klick låser. MIDI: C#1"));
+        bromsBtn.setTooltip (sprak::trU ("BROMS (håll): ringarna saktar in och stannar. Shift-klick låser. MIDI: D1"));
+        halkaBtn.setTooltip (sprak::trU ("HALKA (håll): ringarna kastas iväg åt var sitt håll och landar sedan. Shift-klick låser. MIDI: D#1"));
+        for (auto* b : { &spolaBtn, &bromsBtn, &halkaBtn }) addAndMakeVisible (*b);
+        struct G2 { Knob* k; const juce::String* id; const char* label; const char* tip; };
+        const G2 sp[] = {
+            { &tidvatten, &pid::tidvatten, "TIDVATTEN", "SLIR går själv fram och tillbaka, som tidvatten" },
+            { &tidlangd,  &pid::tidlangd,  "TIDLÄNGD",  "Hur många takter ett varv av tidvattnet tar" },
+            { &troghet,   &pid::troghet,   "TRÖGHET",   "Ringarna drar igång och bromsar mjukt, som ett tungt svänghjul" },
+            { &koppling,  &pid::koppling,  "KOPPLING",  "Varje rings slag knuffar nästa ring ur fas (A knuffar B, B knuffar C, C knuffar A)" },
+            { &duell,     &pid::duell,     "DUELL",     "När två ringar slår samtidigt: hårdare slag och ett stänk i ekot" },
+            { &kickstart, &pid::kickstart, "KICKSTART", "Ringarna dras tillbaka mot rutnätet på varje kick som kommer in" },
+            { &tryckvakt, &pid::tryckvakt, "TRYCKVAKT", "Mycket ljud in = mer slir. I breaket lugnar ringarna sig" },
+            { &fillK,     &pid::fill,      "FILL",      "Sista slaget var 4:e, 8:e eller 16:e takt rullar ringarna och fyller i pauserna" },
+        };
+        for (const auto& x : sp)
+        {
+            x.k->attach (proc.apvts, *x.id, sprak::trU (x.label));
+            x.k->setAccent (cold);
+            x.k->slider.setTooltip (sprak::trU (x.tip));
+            addChildComponent (*x.k);
+        }
+        pad.setTooltip (sprak::trU ("SLIRPLATTA: dra runt. Höger/vänster = alla ringar glider framåt/bakåt. Uppåt = mer stök. Dubbelklick = mitten"));
+        addChildComponent (pad);
+        for (int i = 0; i < 2; ++i)
+        {
+            auto& b = i == 0 ? glidTab : spelaTab;
+            b.setButtonText (i == 0 ? "GLID" : "SPELA");
+            b.setClickingTogglesState (true);
+            b.setRadioGroupId (77);
+            b.onClick = [this, i] { visaFlik (i); };
+            addAndMakeVisible (b);
+        }
+        glidTab.setToggleState (true, juce::dontSendNotification);
 
         about = std::make_unique<AboutOverlay> (sprak::trU ("LÄCKAGET"), sprak::trU ("euklidisk glidmaskin"));
         addChildComponent (*about);
@@ -456,11 +623,14 @@ public:
         g.setFont (juce::FontOptions (10.0f));
         g.drawText (sprak::trU ("euklidisk glidmaskin"), sub, juce::Justification::topLeft);
 
-        drawPanel (g, ringArea, sprak::trU ("RINGARNA"), sprak::trU ("streck = rutnät, prickar = slag"));
+        drawPanel (g, ringArea, sprak::trU ("RINGARNA"), sprak::trU ("klicka = slag av/på, dra = vrid"));
         drawPanel (g, sparArea, sprak::trU ("SPÅRET"), sprak::trU ("grått = rutnätet, färg = där slagen ligger nu"));
-        drawPanel (g, glidArea, "GLID", "");
-        g.setColour (muted); g.setFont (juce::FontOptions (10.0f));
-        g.drawFittedText (sprak::trU ("Håll en MIDI-not på spåret = LÅS. Släpp = ringarna slirar igen."), hintArea, juce::Justification::centredLeft, 2);
+        drawPanel (g, glidArea, "", "");
+        if (proc.fillNu.load())
+        {
+            g.setColour (cold); g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+            g.drawText ("FILL", glidTab.getBounds().translated (180, 0).withWidth (60), juce::Justification::centredLeft);
+        }
     }
 
     void resized() override
@@ -499,16 +669,27 @@ public:
         glidArea = r;
         {
             auto a = glidArea.reduced (12, 8);
-            auto head = a.removeFromTop (18);
+            auto head = a.removeFromTop (22);
             glidDice.setBounds (head.removeFromRight (26).withHeight (24));
-            a.removeFromTop (2);
+            glidTab.setBounds (head.removeFromLeft (70));
+            head.removeFromLeft (4);
+            spelaTab.setBounds (head.removeFromLeft (70));
+            a.removeFromTop (4);
             auto lasCol = a.removeFromRight (150);
-            lasBtn.setBounds (lasCol.removeFromTop (54).reduced (0, 4));
-            hintArea = lasCol.reduced (0, 2);
+            lasBtn.setBounds (lasCol.removeFromTop (48));
+            lasCol.removeFromTop (6);
+            for (auto* b : { &spolaBtn, &bromsBtn, &halkaBtn }) { b->setBounds (lasCol.removeFromTop (30)); lasCol.removeFromTop (4); }
             a.removeFromRight (10);
+            auto g2 = a;
             Knob* ks[] = { &os, &grepp, &accent, &accMon, &stok, &eko, &motor, &bredd, &avfrost, &fro };
             const int w = a.getWidth() / 10;
             for (auto* k : ks) k->setBounds (a.removeFromLeft (w).withSizeKeepingCentre (w, juce::jmin (a.getHeight(), 86)));
+            const int ps = juce::jmin (g2.getHeight(), 150);
+            pad.setBounds (g2.removeFromLeft (ps).withSizeKeepingCentre (ps, ps));
+            g2.removeFromLeft (10);
+            Knob* ks2[] = { &tidvatten, &tidlangd, &troghet, &koppling, &duell, &kickstart, &tryckvakt, &fillK };
+            const int w2 = g2.getWidth() / 8;
+            for (auto* k : ks2) k->setBounds (g2.removeFromLeft (w2).withSizeKeepingCentre (w2, juce::jmin (g2.getHeight(), 86)));
         }
         about->setBounds (getLocalBounds());
     }
@@ -526,9 +707,26 @@ private:
         for (auto& rp : rings) { rp->uppdateraFarg(); rp->repaint (0, 0, 140, 40); }
         const float l = proc.lockNu.load();
         if (std::abs (l - lasBtn.lit) > 0.02f) { lasBtn.lit = l; lasBtn.repaint(); }
+        const float hl[] = { proc.spolaNu.load(), proc.bromsNu.load(), proc.halkaNu.load() };
+        HoldButton* hb[] = { &spolaBtn, &bromsBtn, &halkaBtn };
+        for (int i = 0; i < 3; ++i) if (std::abs (hl[i] - hb[i]->lit) > 0.02f) { hb[i]->lit = hl[i]; hb[i]->repaint(); }
+        if (proc.fillNu.load() != fillShown) { fillShown = ! fillShown; repaint (glidArea); }
+        if (flik == 1) pad.repaint();
         const int cur = proc.currentPreset.load();
         if (presetBox.getSelectedId() != cur + 1)
             presetBox.setSelectedId (cur >= 0 ? cur + 1 : 0, juce::dontSendNotification);
+    }
+
+    void visaFlik (int f)
+    {
+        flik = f;
+        Knob* glid[] = { &os, &grepp, &accent, &accMon, &stok, &eko, &motor, &bredd, &avfrost, &fro };
+        Knob* spela[] = { &tidvatten, &tidlangd, &troghet, &koppling, &duell, &kickstart, &tryckvakt, &fillK };
+        for (auto* k : glid) k->setVisible (f == 0);
+        for (auto* k : spela) k->setVisible (f == 1);
+        pad.setVisible (f == 1);
+        glidDice.setTooltip (sprak::trU (f == 0 ? "Slumpa GLID" : "Slumpa SPELA"));
+        repaint();
     }
 
     void refreshPresetBox()
@@ -566,7 +764,8 @@ private:
 
     void setupDemo()
     {
-        std::vector<juce::Component*> l { &accent, &accMon, &stok, &eko, &fro, &motor, &bredd, &avfrost, &glidDice };
+        std::vector<juce::Component*> l { &accent, &accMon, &stok, &eko, &fro, &motor, &bredd, &avfrost, &glidDice,
+                                          &tidvatten, &tidlangd, &troghet, &koppling, &duell, &kickstart, &tryckvakt, &fillK };
         for (int i = 0; i < kNumRingar; ++i)
         {
             auto& rp = *rings[(size_t) i];
@@ -628,11 +827,16 @@ private:
     Knob mix, ut, grepp, accent, accMon, stok, eko, fro, os, motor, bredd, avfrost;
     std::array<std::unique_ptr<RingPanel>, kNumRingar> rings;
     LasButton lasBtn;
+    HoldButton spolaBtn { proc, pid::spola, "SPOLA", cold }, bromsBtn { proc, pid::broms, "BROMS", larmRod }, halkaBtn { proc, pid::halka, "HALKA", sodium };
+    Knob tidvatten, tidlangd, troghet, koppling, duell, kickstart, tryckvakt, fillK;
+    XYPad pad { proc };
+    juce::TextButton glidTab, spelaTab;
+    int flik = 0; bool fillShown = false;
     std::unique_ptr<ButtonAtt> lasAtt;
     std::vector<juce::Component*> demoLocked;
     std::unique_ptr<AboutOverlay> about;
     juce::TooltipWindow tips { this, 600 };
-    juce::Rectangle<int> ringArea, sparArea, glidArea, logoArea, hintArea;
+    juce::Rectangle<int> ringArea, sparArea, glidArea, logoArea;
 };
 
 //==============================================================================

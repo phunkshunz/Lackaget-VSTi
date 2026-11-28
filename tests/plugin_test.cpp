@@ -97,6 +97,29 @@ int main()
         CHECK (lockAfter < 0.01f, "does not let go after the note");
     }
 
+
+    // 3b. 2.1 MIDI: C#1 = SPOLA, D1 = BROMS, C3+ = SLAG på ring A. EGET MÖNSTER sparas i låten.
+    {
+        LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);
+        const size_t on = (size_t) (SR * 1) / BS * BS;
+        float spola = 0.f, broms = 0.f, lockAt = 1.f;
+        run (p, h, loop, [&] (juce::MidiBuffer& m, size_t pos) {
+            if (pos == on) { m.addEvent (juce::MidiMessage::noteOn (1, 37, (juce::uint8) 100), 0); m.addEvent (juce::MidiMessage::noteOn (1, 38, (juce::uint8) 100), 0); }
+            if (pos == on + (size_t) (SR * 4) / BS * BS) { spola = p.spolaNu.load(); broms = p.bromsNu.load(); lockAt = p.lockNu.load(); }
+        });
+        std::printf ("MIDI 2.1 SPOLA %.2f, BROMS %.2f, LÅS %.2f\n", spola, broms, lockAt);
+        CHECK (spola > 0.5f && broms > 0.5f && lockAt < 0.01f, "MIDI SPOLA/BROMS wrong (or they triggered LÅS)");
+        if (! LackagetProcessor::isDemo)
+        {
+            p.setMonster (1, 0b1011u);
+            juce::MemoryBlock mb; p.getStateInformation (mb);
+            LackagetProcessor b; b.setStateInformation (mb.getData(), (int) mb.getSize());
+            std::printf ("EGET     mönster tillbaka: %u\n", b.monsterNu (1));
+            CHECK (b.monsterNu (1) == 0b1011u, "custom pattern not saved");
+            b.applyPreset (5); CHECK (b.monsterNu (1) == 0, "preset did not clear the custom pattern");
+        }
+    }
+
     // 4. LÅS som automatiserbar knapp
     {
         LackagetProcessor p; FakeHost h; p.setPlayHead (&h); p.prepareToPlay (SR, BS);

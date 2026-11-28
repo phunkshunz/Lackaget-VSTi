@@ -62,6 +62,26 @@
 <p class="en"><b>Per ring:</b> <b>COLOUR</b> (extra knob, its name shows what it does for the target), <b>ROLL</b> (1-4 repeats per hit), <b>CHANCE</b>, <b>GHOST</b> (weak hits in the gaps) and <b>FLIP</b> (hits become gaps). <b>In SLIDE:</b> <b>PUSH</b> (turns everything up), <b>MOTOR</b> (tape saturation), <b>WIDTH</b> and <b>DEFROST</b> (how long the memory targets hang on). 8 new modes: ICE PLUG, SHUFFLE, ROLLS, PRESSURE DROP, CONDENSATE, FILTER TRACK, PUMP HOUSE and CRUSHER.</p>
 </div>
 
+<h2 class="sv">SPELA (2.1)</h2><h2 class="en">PLAY (2.1)</h2>
+<div class="card">
+<table>
+<tr><td>SPOLA / SPIN</td><td class="sv">Håll: ringarna snurrar allt fortare, ett färdigt build-up. Släpp och tryck LÅS till droppet. Shift-klick låser knappen. MIDI: C#1.</td><td class="en">Hold: the rings spin faster and faster, a ready-made build-up. Let go and hit LOCK for the drop. Shift-click latches. MIDI: C#1.</td></tr>
+<tr><td>BROMS / BRAKE</td><td class="sv">Håll: ringarna saktar in och stannar. MIDI: D1.</td><td class="en">Hold: the rings slow down and stop. MIDI: D1.</td></tr>
+<tr><td>HALKA / SKID</td><td class="sv">Håll: ringarna kastas iväg åt var sitt håll och landar sedan. MIDI: D#1.</td><td class="en">Hold: the rings are thrown off in different directions, then land. MIDI: D#1.</td></tr>
+<tr><td>LÅS / LOCK</td><td class="sv">MIDI: alla andra noter under C3.</td><td class="en">MIDI: every other note below C3.</td></tr>
+<tr><td>MIDI C3 och uppåt</td><td class="sv">Sätter SLAG på ring A medan noten hålls (C3 = 1 slag, C#3 = 2 ...). Spela mönster från tangenterna.</td><td class="en">Sets HITS on ring A while the note is held (C3 = 1 hit, C#3 = 2 ...). Play patterns from the keys.</td></tr>
+<tr><td>TIDVATTEN / TIDE</td><td class="sv">SLIR går själv fram och tillbaka. TIDLÄNGD: 8, 16, 32 eller 64 takter per varv.</td><td class="en">SLIP moves back and forth by itself. TIDE LENGTH: 8, 16, 32 or 64 bars per cycle.</td></tr>
+<tr><td>TRÖGHET / INERTIA</td><td class="sv">Farten ändras mjukt, som ett tungt svänghjul.</td><td class="en">Speed changes smoothly, like a heavy flywheel.</td></tr>
+<tr><td>KOPPLING / COUPLING</td><td class="sv">Varje rings slag knuffar nästa ring ur fas.</td><td class="en">Each ring's hits push the next ring out of phase.</td></tr>
+<tr><td>DUELL / DUEL</td><td class="sv">När två ringar slår samtidigt: hårdare slag och ett stänk i ekot.</td><td class="en">When two rings hit together: a harder hit and a splash in the echo.</td></tr>
+<tr><td>KICKSTART</td><td class="sv">Ringarna dras tillbaka mot rutnätet på varje kick som kommer in.</td><td class="en">The rings are pulled back to the grid on every incoming kick.</td></tr>
+<tr><td>TRYCKVAKT / PRESSURE SWITCH</td><td class="sv">Mycket ljud in = mer slir. I breaket lugnar det sig.</td><td class="en">Lots of sound in = more slip. In the break it calms down.</td></tr>
+<tr><td>FILL</td><td class="sv">Sista slaget var 4:e, 8:e eller 16:e takt rullar ringarna och fyller pauserna.</td><td class="en">On the last beat of every 4th, 8th or 16th bar the rings roll and fill the gaps.</td></tr>
+<tr><td>SLIRPLATTA / SLIP PAD</td><td class="sv">Dra runt. Höger/vänster = alla ringar glider framåt/bakåt. Uppåt = mer stök. Dubbelklick = mitten.</td><td class="en">Drag around. Right/left = all rings slide forward/back. Up = more mess. Double-click = centre.</td></tr>
+<tr><td>EGET MÖNSTER</td><td class="sv">Klicka på en ring för att slå av och på steg. Dra i ringen för att vrida den. Dubbelklicka för att gå tillbaka till euklidiskt. SLAG-ratten visar EGET när ringen har ett eget mönster.</td><td class="en">Click a ring to switch steps on and off. Drag a ring to rotate it. Double-click to go back to euclidean. The HITS knob shows CUSTOM when the ring has its own pattern.</td></tr>
+</table>
+</div>
+
 <h2 class="sv">Snabbstart</h2><h2 class="en">Quick start</h2>
 <div class="card">
 <p class="sv">1. Lägg LÄCKAGET på ett spår med ett ackord, en pad, en loop eller hela trummorna.<br>2. Bläddra i lägena med <b>&lt;</b> och <b>&gt;</b>, eller tryck <b>ALLT</b>.<br>3. Vrid <b>SLIR</b> på en ring och lyssna på hur slagen glider.<br>4. Tryck <b>LÅS</b> (eller håll en MIDI-not) när allt ska tillbaka på rutnätet, till exempel i ett drop.</p>
@@ -93,7 +113,7 @@
 <tr><td>STÖK / MESS</td><td class="sv">Slag som hoppas över och små timingfel. Samma ställe i takten låter likadant varje varv.</td><td class="en">Skipped hits and small timing errors. The same spot in the bar sounds the same every time.</td></tr>
 <tr><td>EKO / ECHO</td><td class="sv">Längd och nivå på pingpong-ekot (3/16) som EKO-ringarna skickar till.</td><td class="en">Length and level of the 3/16 ping-pong echo the ECHO rings send to.</td></tr>
 <tr><td>SERIENUMMER / SERIAL NO.</td><td class="sv">Vilket STÖK-mönster. Byt för ett nytt mönster med samma känsla.</td><td class="en">Which MESS pattern. Change it for a new pattern with the same feel.</td></tr>
-<tr><td>LÅS / LOCK</td><td class="sv">Alla ringar tillbaka till rutnätet direkt. En hållen MIDI-not på spåret gör samma sak. Släpp så slirar de igen.</td><td class="en">All rings back on the grid at once. A held MIDI note on the track does the same. Release and they slip again.</td></tr>
+<tr><td>LÅS / LOCK</td><td class="sv">Alla ringar tillbaka till rutnätet direkt. En hållen MIDI-not på spåret gör samma sak (se SPELA). Släpp så slirar de igen.</td><td class="en">All rings back on the grid at once. A held MIDI note on the track does the same. Release and they slip again.</td></tr>
 </table>
 </div>
 

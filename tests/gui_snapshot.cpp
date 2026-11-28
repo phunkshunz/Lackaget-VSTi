@@ -1,4 +1,4 @@
-// Ritar LÄCKAGET-panelen till en PNG utan fönster: LackagetSnapshot ut.png [sv|en] [skala] [preset] [sekunder ljud] [locked]
+// Ritar LÄCKAGET-panelen till en PNG utan fönster: LackagetSnapshot ut.png [sv|en] [skala] [preset] [sekunder ljud] [locked|spela]
 #include "PluginEditor.h"
 #include "TestLoop.h"
 #include <cstdio>
@@ -12,6 +12,7 @@ int main (int argc, char** argv)
     const int preset = argc > 4 ? std::atoi (argv[4]) : 0;
     const double secs = argc > 5 ? std::atof (argv[5]) : 6.0;
     const bool locked = argc > 6 && juce::String (argv[6]) == "locked";
+    const bool spela = argc > 6 && juce::String (argv[6]) == "spela";
 
     sprak::laddaOm(); sprak::sattEngelska (en);
     if (locked) licens::upplast().store (false);
@@ -28,6 +29,16 @@ int main (int argc, char** argv)
         buf.copyFrom (0, 0, loop.L.data() + pos, 512); buf.copyFrom (1, 0, loop.R.data() + pos, 512);
         p.processBlock (buf, midi);
         if ((pos / 512) % 4 == 0) juce::MessageManager::getInstance()->runDispatchLoopUntil (1);
+    }
+    if (spela)
+    {   // öppna fliken SPELA och sätt lite värden så att den syns
+        std::function<void (juce::Component&)> find = [&] (juce::Component& c)
+        {
+            if (auto* b = dynamic_cast<juce::TextButton*> (&c); b && (b->getButtonText() == "SPELA" || b->getButtonText() == "PLAY")) b->triggerClick();
+            for (auto* ch : c.getChildren()) find (*ch);
+        };
+        find (*ed);
+        p.setPlainGui ("platx", 0.4f); p.setPlainGui ("platy", 0.3f); p.setPlainGui ("tidvatten", 0.5f); p.setPlainGui ("fill", 2.f);
     }
     for (int i = 0; i < 10; ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (35);
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, scale);

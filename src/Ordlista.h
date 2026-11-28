@@ -117,5 +117,27 @@ inline constexpr Par kOrdlista[] =
     { "Hur länge ISPROPP, HOPPA, OMKAST och de andra minnesmålen hänger kvar efter slaget", "How long ICE PLUG, JUMP BACK, SHUFFLE and the other memory targets hang on after the hit" },
     { "Lås upp allt i LÄCKAGET: alla rattar, 201 lägen och tärningarna", "Unlock everything in LÄCKAGET: every knob, 201 presets and the dice" },
     { "RULLNING", "ROLLS" }, { "FILTERBANA", "FILTER TRACK" }, { "PUMPHUS", "PUMP HOUSE" }, { "KROSSVERK", "CRUSHER" },
+
+    // ---- 2.1 SPELA
+    { "SPELA", "PLAY" }, { "SPOLA", "SPIN" }, { "BROMS", "BRAKE" }, { "HALKA", "SKID" },
+    { "TIDVATTEN", "TIDE" }, { "TIDLÄNGD", "TIDE LENGTH" }, { "TRÖGHET", "INERTIA" }, { "KOPPLING", "COUPLING" },
+    { "DUELL", "DUEL" }, { "KICKSTART", "KICKSTART" }, { "TRYCKVAKT", "PRESSURE SWITCH" }, { "FILL", "FILL" }, { "AV", "OFF" },
+    { "SLIRPLATTA", "SLIP PAD" }, { "BAKÅT", "BACK" }, { "FRAMÅT", "FORWARD" }, { "EGET", "CUSTOM" },
+    { "8 takter", "8 bars" }, { "16 takter", "16 bars" }, { "32 takter", "32 bars" }, { "64 takter", "64 bars" },
+    { "klicka = slag av/på, dra = vrid", "click = hit on/off, drag = rotate" },
+    { "Slumpa SPELA", "Randomise PLAY" },
+    { "LÅS: alla ringar tillbaka till rutnätet direkt. Bra till ett drop. MIDI: alla noter utom C#1, D1, D#1 och C3 och uppåt", "LOCK: all rings back on the grid at once. Great for a drop. MIDI: every note except C#1, D1, D#1 and C3 and up" },
+    { "SPOLA (håll): ringarna snurrar allt fortare, ett färdigt build-up. Släpp och tryck LÅS till droppet. Shift-klick låser. MIDI: C#1", "SPIN (hold): the rings spin faster and faster, a ready-made build-up. Let go and hit LOCK for the drop. Shift-click latches. MIDI: C#1" },
+    { "BROMS (håll): ringarna saktar in och stannar. Shift-klick låser. MIDI: D1", "BRAKE (hold): the rings slow down and stop. Shift-click latches. MIDI: D1" },
+    { "HALKA (håll): ringarna kastas iväg åt var sitt håll och landar sedan. Shift-klick låser. MIDI: D#1", "SKID (hold): the rings are thrown off in different directions and then land. Shift-click latches. MIDI: D#1" },
+    { "SLIR går själv fram och tillbaka, som tidvatten", "SLIP moves back and forth by itself, like the tide" },
+    { "Hur många takter ett varv av tidvattnet tar", "How many bars one cycle of the tide takes" },
+    { "Ringarna drar igång och bromsar mjukt, som ett tungt svänghjul", "The rings start and stop smoothly, like a heavy flywheel" },
+    { "Varje rings slag knuffar nästa ring ur fas (A knuffar B, B knuffar C, C knuffar A)", "Each ring's hits push the next ring out of phase (A pushes B, B pushes C, C pushes A)" },
+    { "När två ringar slår samtidigt: hårdare slag och ett stänk i ekot", "When two rings hit at the same time: a harder hit and a splash in the echo" },
+    { "Ringarna dras tillbaka mot rutnätet på varje kick som kommer in", "The rings are pulled back towards the grid on every incoming kick" },
+    { "Mycket ljud in = mer slir. I breaket lugnar ringarna sig", "Lots of sound in = more slip. In the break the rings calm down" },
+    { "Sista slaget var 4:e, 8:e eller 16:e takt rullar ringarna och fyller i pauserna", "On the last beat of every 4th, 8th or 16th bar the rings roll and fill the gaps" },
+    { "SLIRPLATTA: dra runt. Höger/vänster = alla ringar glider framåt/bakåt. Uppåt = mer stök. Dubbelklick = mitten", "SLIP PAD: drag around. Right/left = all rings slide forward/back. Up = more mess. Double-click = centre" },
 };
 } // namespace sprak

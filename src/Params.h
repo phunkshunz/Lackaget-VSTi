@@ -12,7 +12,10 @@ inline const char* const kRingNamn[] = { "steg", "slag", "takt", "mal", "vrid", 
                                          "farg", "rull", "chans", "spok", "vand" };   // de fem sista: 2.1
 inline const juce::String grepp = "grepp", accent = "accent", accentslag = "accentslag", stok = "stok", eko = "eko",
     mix = "mix", ut = "ut", las = "las", seed = "seed",
-    os = "os", motor = "motor", bredd = "bredd", avfrost = "avfrost";   // 2.1
+    os = "os", motor = "motor", bredd = "bredd", avfrost = "avfrost",   // 2.1
+    spola = "spola", broms = "broms", halka = "halka", tidvatten = "tidvatten", tidlangd = "tidlangd",   // 2.1 SPELA
+    troghet = "troghet", koppling = "koppling", duell = "duell", kickstart = "kickstart", tryckvakt = "tryckvakt",
+    fill = "fill", platx = "platx", platy = "platy";
 }
 
 namespace lackaget {
@@ -70,6 +73,22 @@ inline juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
     knob (pid::motor,   "MOTOR", d.motor);
     knob (pid::bredd,   "BREDD", d.bredd);
     knob (pid::avfrost, "AVFROSTNING", d.avfrost);
+    // 2.1 SPELA
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::spola, 1 }, "SPOLA", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::broms, 1 }, "BROMS", false));
+    l.add (std::make_unique<AudioParameterBool> (ParameterID { pid::halka, 1 }, "HALKA", false));
+    knob (pid::tidvatten, "TIDVATTEN", d.tidvatten);
+    StringArray tl; for (int t : kTidLangdTakter) tl.add (String (t) + " takter");
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::tidlangd, 1 }, String::fromUTF8 (u8"TIDLÄNGD"), tl, d.tidLangd));
+    knob (pid::troghet,   String::fromUTF8 (u8"TRÖGHET"), d.troghet);
+    knob (pid::koppling,  "KOPPLING",  d.koppling);
+    knob (pid::duell,     "DUELL",     d.duell);
+    knob (pid::kickstart, "KICKSTART", d.kickstart);
+    knob (pid::tryckvakt, "TRYCKVAKT", d.tryckvakt);
+    StringArray fl; for (const auto* f : kFillNamn) fl.add (f);
+    l.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::fill, 1 }, "FILL", fl, d.fill));
+    knob (pid::platx, "SLIRPLATTA X", d.platX, true);
+    knob (pid::platy, "SLIRPLATTA Y", d.platY);
     return l;
 }
 

@@ -21,6 +21,19 @@
 //  - ÖS     en ratt som skruvar upp allt. MOTOR: bandmättning på utgången. BREDD: stereo.
 //  - AVFROSTNING: hur länge ISPROPP och de andra minnesmålen hänger kvar.
 //
+// 2.1 SPELA:
+//  - SPOLA (håll): ringarna snurrar allt fortare. BROMS (håll): de saktar in och stannar.
+//    HALKA (håll): ett hårt glid åt ett slumpat håll per ring.
+//  - TIDVATTEN: SLIR går själv fram och tillbaka över 8-64 takter.
+//  - TRÖGHET: farten ändras mjukt, som ett svänghjul.
+//  - KOPPLING: varje rings slag knuffar nästa ring. DUELL: när två ringar slår samtidigt blir det
+//    ett hårdare slag och ett stänk i ekot.
+//  - KICKSTART: ringarna dras tillbaka mot rutnätet på varje kick i ljudet.
+//    TRYCKVAKT: mycket ljud in = mer slir, tyst = lugnt.
+//  - FILL: sista slaget var 4:e, 8:e eller 16:e takt rullar ringarna och fyller i pauserna.
+//  - SLIRPLATTA: X lägger till slir på alla ringar, Y lägger till stök.
+//  - EGET MÖNSTER: klicka på stegen i panelen. 0 = euklidiskt.
+//
 // Tyst in = tyst ut. Ingen JUCE här, så motorn kan testas fristående.
 
 #include <algorithm>
@@ -75,7 +88,14 @@ struct Ring
     float chans = 1.f;    // 0..1
     float spok = 0.f;     // 0..1
     bool vand = false;
+    uint32_t monster = 0; // eget mönster (bit per steg), 0 = euklidiskt
 };
+
+constexpr int kNumTidLangd = 4;
+inline constexpr int kTidLangdTakter[kNumTidLangd] = { 8, 16, 32, 64 };
+constexpr int kNumFill = 4;
+inline constexpr int kFillTakter[kNumFill] = { 0, 4, 8, 16 };
+inline constexpr const char* kFillNamn[kNumFill] = { "AV", "4", "8", "16" };
 
 struct Settings
 {
@@ -93,6 +113,13 @@ struct Settings
     float ut = 0.f;         // dB
     bool las = false;
     uint32_t seed = 1;
+    // 2.1 SPELA
+    bool spola = false, broms = false, halka = false;
+    float tidvatten = 0.f; int tidLangd = 1;
+    float troghet = 0.2f, koppling = 0.f, duell = 0.f, kickstart = 0.f, tryckvakt = 0.f;
+    int fill = 0;
+    float platX = 0.f, platY = 0.f;
+    int slagOverride = 0;   // MIDI-not: ring A:s SLAG medan noten hålls (0 = av)
 
     Settings()
     {
@@ -118,6 +145,14 @@ inline uint32_t hash3 (uint32_t a, uint32_t b, uint32_t c)
     return h;
 }
 inline float hashF (uint32_t a, uint32_t b, uint32_t c) { return (float) (hash3 (a, b, c) >> 8) * (1.0f / 16777216.0f); }
+
+// Är steg i ett slag? Eget mönster om det finns, annars euklidiskt.
+inline bool slagBit (const Ring& r, int i, int steg, int slag)
+{
+    i = ((i % steg) + steg) % steg;
+    if (r.monster != 0) return ((r.monster >> i) & 1u) != 0;
+    return euklid (i, steg, slag);
+}
 
 // Fart i steg per takt: kvadratisk kurva, så små rattrörelser blir riktigt långsamma.
 inline double slirFart (float slir) { return (double) slir * std::fabs ((double) slir) * 2.0; }
@@ -156,6 +191,7 @@ public:
         subL = subR = 0.f; motL = motR = 0.f;
         for (auto& r : rs) r = RingState {};
         lock = st.las ? 1.f : 0.f;
+        spolaAmt = bromsAmt = 0; halkaAmt = level = kLow = kEnv = kAvg = duelEnv = 0; kCool = 0;
         synced = false;
     }
 
@@ -185,11 +221,28 @@ public:
         const double beatS = beatSec * fs;
         const double g = std::clamp ((double) st.grepp, 0.0, 1.0);
         const float os = std::clamp (st.os, 0.f, 1.f);
-        const float stok = std::min (1.f, st.stok + os * 0.25f);
+        const float stok = std::min (1.f, st.stok + os * 0.25f + std::clamp (st.platY, 0.f, 1.f) * 0.6f);
+        const double spolaCoefUp = dBar / 3.0, spolaCoefDn = dBar * 4.0, bromsCoefUp = dBar * 1.5, bromsCoefDn = dBar * 3.0;
+        const double tide = std::clamp ((double) st.tidvatten, 0.0, 1.0);
+        const double tideBars = (double) kTidLangdTakter[std::clamp (st.tidLangd, 0, kNumTidLangd - 1)];
+        const double tro = std::clamp ((double) st.troghet, 0.0, 1.0);
+        const double inertia = 1.0 - std::exp (-1.0 / std::max (1.0, tro * tro * 4.0 * 4.0 * beatSecFrom (bpm) * fs));
+        const int fillN = kFillTakter[std::clamp (st.fill, 0, kNumFill - 1)];
+        const float levCoef = (float) (1.0 - std::exp (-1.0 / (0.08 * fs)));
+        const float kAtt = (float) (1.0 - std::exp (-1.0 / (0.001 * fs))), kRel = (float) (1.0 - std::exp (-1.0 / (0.06 * fs)));
+        const float kAvgC = (float) (1.0 - std::exp (-1.0 / (0.4 * fs))), kLp = (float) (1.0 - std::exp (-6.283185307 * 150.0 / fs));
+        const float duelCoef = (float) std::exp (-1.0 / (0.25 * fs));
+        if (st.halka && ! halkaWas) { ++halkaCount; halkaAmt = 1.f; }
+        halkaWas = st.halka;
 
         if (! synced)
         {   // förankra glidet i låtens position, så samma ställe låter likadant varje gång
-            for (int i = 0; i < kNumRingar; ++i) { rs[(size_t) i].drift = slirFart (st.ring[(size_t) i].slir) * ppqNow / 4.0; rs[(size_t) i].valid = false; }
+            for (int i = 0; i < kNumRingar; ++i)
+            {
+                auto& r = rs[(size_t) i];
+                r.speed = slirFart (st.ring[(size_t) i].slir) * (1.0 + os * 0.8);
+                r.drift = r.speed * ppqNow / 4.0; r.valid = false;
+            }
             synced = true;
         }
 
@@ -199,7 +252,7 @@ public:
             auto& p = pre[(size_t) i];
             p.stepPpq = kTaktPpq[std::clamp (r.takt, 0, kNumTakt - 1)];
             p.stepS = p.stepPpq * beatS;
-            p.speed = slirFart (r.slir) * (1.0 + os * 0.8);
+            p.speed = (1.0 + os * 0.8);   // multiplikator: farten räknas per sampel (TIDVATTEN, SPOLA osv)
             p.rotSteps = std::floor ((double) r.vrid * (double) std::clamp (r.steg, 1, kMaxSteg) + 0.5);
             const double stepSec = p.stepPpq * beatSec;
             const double kant = std::clamp ((double) r.kant, 0.0, 1.0), svans = std::clamp ((double) r.svans, 0.0, 1.0);
@@ -243,6 +296,24 @@ public:
             lock += (lockTarget - lock) * lockCoef;
             const float inL = L[t], inR = R[t];
 
+            // SPELA: knapparnas mängd, ljudnivå och kick-detektor
+            spolaAmt += ((st.spola ? 1.0 : 0.0) - spolaAmt) * (st.spola ? spolaCoefUp : spolaCoefDn);
+            bromsAmt += ((st.broms ? 1.0 : 0.0) - bromsAmt) * (st.broms ? bromsCoefUp : bromsCoefDn);
+            if (! st.halka) halkaAmt *= (float) std::exp (-dBar * 3.0);
+            const float mono = 0.5f * (inL + inR);
+            level += (std::fabs (mono) - level) * levCoef;
+            kLow += (mono - kLow) * kLp;
+            const float ka = std::fabs (kLow);
+            kEnv += (ka - kEnv) * (ka > kEnv ? kAtt : kRel);
+            kAvg += (kEnv - kAvg) * kAvgC;
+            if (kCool > 0) --kCool;
+            bool kick = false;
+            if (kCool == 0 && kEnv > 0.04f && kEnv > kAvg * 1.8f) { kick = true; kCool = (int) (0.12 * fs); ++kicks; }
+            const double loud = 1.0 - (double) st.tryckvakt + (double) st.tryckvakt * std::min (2.0, (double) level * 6.0);
+            duelEnv *= duelCoef;
+            const bool inFill = fillN > 0 && (((long long) std::floor (ppq / 4.0) + 1) % fillN == 0) && std::fmod (std::fmod (ppq, 4.0) + 4.0, 4.0) >= 3.0;
+            fillNu = inFill;
+
             // minnet: torrt ljud in, så att minnesmålen kan läsa de senaste sekunderna
             hl[(size_t) (wc % histN)] = inL; hr[(size_t) (wc % histN)] = inR;
             ++wc;
@@ -256,7 +327,18 @@ public:
                 const auto& r = st.ring[(size_t) i];
                 auto& s = rs[(size_t) i];
                 const auto& p = pre[(size_t) i];
-                s.drift += p.speed * dBar;
+                {
+                    // fart: SLIR + TIDVATTEN + SLIRPLATTA, gånger ÖS och TRYCKVAKT, plus SPOLA och HALKA, minus BROMS
+                    const double tideOff = tide * 0.7 * std::sin (6.283185307 * (ppq / (4.0 * tideBars) + (double) i / 3.0));
+                    const double slir = std::clamp ((double) r.slir + tideOff + (double) st.platX * 0.6, -1.5, 1.5);
+                    const double dir = r.slir < 0 ? -1.0 : 1.0;
+                    const double halkDir = (hash3 (st.seed, (uint32_t) i, (uint32_t) halkaCount) & 1u) ? 1.0 : -1.0;
+                    const double target = (slirFart ((float) slir) * p.speed * loud + spolaAmt * spolaAmt * 12.0 * dir
+                                           + (double) halkaAmt * 6.0 * halkDir) * (1.0 - bromsAmt);
+                    s.speed += (target - s.speed) * inertia;
+                    s.drift += s.speed * dBar + bromsAmt * dp / p.stepPpq;   // BROMS: spelhuvudet saktar in
+                    if (kick && st.kickstart > 0.f) s.drift -= (s.drift - std::round (s.drift)) * (double) st.kickstart;
+                }
                 const double phiFree = p.rotSteps + greppa (s.drift, g);
                 const double phi = phiFree + (p.rotSteps - phiFree) * (double) lock;
                 const double q = ppq / p.stepPpq - phi;
@@ -266,15 +348,19 @@ public:
                 if (! s.valid || q - s.prevQ > 2.0 || q < s.prevQ - 2.0) { s.prevQ = q - 1.0e-7; s.valid = true; }
                 if (q > s.prevQ)
                 {
-                    const int steg = std::clamp (r.steg, 1, kMaxSteg), slag = std::clamp (r.slag, 0, steg);
+                    const int steg = std::clamp (r.steg, 1, kMaxSteg);
+                    const int slag = std::clamp (i == 0 && st.slagOverride > 0 ? st.slagOverride : r.slag, 0, steg);
+                    const float spok = inFill ? std::max (r.spok, 0.7f) : r.spok;
+                    const int rull = inFill ? std::max (r.rull, 3) : r.rull;
                     for (long long k = (long long) std::floor (s.prevQ) - 1; k <= (long long) std::floor (q) + 1; ++k)
                     {
                         const uint32_t kk = (uint32_t) (k & 0xffffffff);
-                        const bool bit = euklid ((int) (k % steg), steg, slag) != r.vand;
+                        Ring rr = r; if (i == 0 && st.slagOverride > 0) rr.monster = 0;
+                        const bool bit = slagBit (rr, (int) (k % steg), steg, slag) != r.vand;
                         float strength = 1.f;
                         if (! bit)
                         {   // SPÖK: svaga slag i pauserna
-                            if (r.spok <= 0.f || hashF (st.seed, (uint32_t) i * 7 + 5, kk) >= r.spok * 0.6f) continue;
+                            if (spok <= 0.f || hashF (st.seed, (uint32_t) i * 7 + 5, kk) >= spok * 0.6f) continue;
                             strength = 0.32f;
                         }
                         float off = (k & 1) ? r.drag * 0.45f : 0.f;
@@ -282,19 +368,27 @@ public:
                         const double th = (double) k + off;
                         if (! (s.prevQ < th && th <= q)) continue;
                         if (hashF (st.seed, (uint32_t) i * 7 + 2, kk) < stok * 0.45f) continue;          // STÖK: slaget hoppas över
-                        if (bit && hashF (st.seed, (uint32_t) i * 7 + 4, kk) >= r.chans) continue;       // CHANS
+                        if (bit && ! inFill && hashF (st.seed, (uint32_t) i * 7 + 4, kk) >= r.chans) continue;   // CHANS
 
                         // ACCENT: eget euklidiskt mönster på 16-delar, som vrider sig ett steg varannan takt
                         const double hitPpq = (th + phi) * p.stepPpq;
                         const long long six = (long long) std::floor (hitPpq * 4.0 + 1.0e-6);
                         const long long accShift = (long long) std::floor (hitPpq / 8.0);
                         const bool acc = euklid ((int) (((six - accShift) % 16 + 16) % 16), 16, std::clamp (st.accentSlag, 0, 16));
-                        const float peak = strength * (acc ? 1.f : 1.f - std::clamp (st.accent, 0.f, 1.f) * 0.7f);
+                        float peak = strength * (acc ? 1.f : 1.f - std::clamp (st.accent, 0.f, 1.f) * 0.7f);
+                        // DUELL: en annan ring slog nyss
+                        if (st.duell > 0.f)
+                            for (int j = 0; j < kNumRingar; ++j)
+                                if (j != i && wc - rs[(size_t) j].lastHit < (long long) (0.035 * beatS))
+                                { peak = std::min (1.f, peak * (1.f + st.duell * 0.6f)); duelEnv = std::max (duelEnv, st.duell); ++duels; break; }
+                        s.lastHit = wc;
+                        // KOPPLING: knuffa nästa ring
+                        if (st.koppling > 0.f) rs[(size_t) ((i + 1) % kNumRingar)].drift += (double) st.koppling * 0.25 * strength;
                         // PAN: varannat slag vänster/höger, STÖK vänder ibland på det
                         s.side = ((s.hits & 1) ? -1.f : 1.f) * (hashF (st.seed, (uint32_t) i * 7 + 3, kk) < stok * 0.5f ? -1.f : 1.f);
                         trigger (i, peak, kk, beatS);
-                        s.rollLeft = std::clamp (r.rull, 1, kMaxRull) - 1;
-                        s.rollInterval = p.stepS / (double) std::clamp (r.rull, 1, kMaxRull);
+                        s.rollLeft = std::clamp (rull, 1, kMaxRull) - 1;
+                        s.rollInterval = p.stepS / (double) std::clamp (rull, 1, kMaxRull);
                         s.rollTimer = s.rollInterval;
                         s.rollPeak = peak;
                         s.rollK = kk;
@@ -427,7 +521,7 @@ public:
 
             // EKO: pingpong på 3/16, mörknar för varje varv
             {
-                send = std::min (send, 1.f);
+                send = std::min (send + duelEnv * 0.6f, 1.f);
                 delaySmp += (targetDelay - delaySmp) * 0.0005;
                 double rp = (double) w - delaySmp; while (rp < 0) rp += dn;
                 const int i0 = (int) rp, i1 = (i0 + 1) % dn; const float fr = (float) (rp - i0);
@@ -475,13 +569,21 @@ public:
         return { (float) s.phi, (float) s.q, s.env, s.hits };
     }
     float lockAmount() const { return lock; }
+    // till panelen och testerna
+    float spolaNu() const { return (float) spolaAmt; }
+    float bromsNu() const { return (float) bromsAmt; }
+    float halkaNu() const { return halkaAmt; }
+    bool fillAktiv() const { return fillNu; }
+    int antalKickar() const { return kicks; }
+    int antalDueller() const { return duels; }
 
 private:
     struct Pre { double stepPpq = 0.25, stepS = 0, speed = 0, rotSteps = 0; int hold = 0; float aCoef = 0, dCoef = 0, djup = 0, farg = 0; };
 
     struct RingState
     {
-        double drift = 0, phi = 0, q = 0, prevQ = 0;
+        double drift = 0, phi = 0, q = 0, prevQ = 0, speed = 0;
+        long long lastHit = -1000000;
         bool valid = false, attacking = false;
         float env = 0, peak = 1, side = 1;
         int holdLeft = 0, hits = 0;
@@ -593,6 +695,11 @@ private:
     std::vector<float> dl, dr, kl, kr, hl, hr;
     int w = 0, kw = 0, histN = 1;
     long long wc = 0;
+    // SPELA
+    double spolaAmt = 0, bromsAmt = 0;
+    float halkaAmt = 0, level = 0, kLow = 0, kEnv = 0, kAvg = 0, duelEnv = 0;
+    int kCool = 0, kicks = 0, duels = 0; uint32_t halkaCount = 0; bool halkaWas = false, fillNu = false;
+    static double beatSecFrom (double b) { return 60.0 / b; }
 };
 
 } // namespace lackaget

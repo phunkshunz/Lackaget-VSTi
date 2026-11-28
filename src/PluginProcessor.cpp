@@ -26,12 +26,16 @@ LackagetProcessor::LackagetProcessor()
         ri[(size_t) r].rull = apvts.getRawParameterValue (pid::ring (r, "rull"));
         ri[(size_t) r].vand = apvts.getRawParameterValue (pid::ring (r, "vand"));
     }
-    for (const auto* id : { &pid::grepp, &pid::accent, &pid::stok, &pid::eko, &pid::mix, &pid::ut, &pid::os, &pid::motor, &pid::bredd, &pid::avfrost })
+    for (const auto* id : { &pid::grepp, &pid::accent, &pid::stok, &pid::eko, &pid::mix, &pid::ut, &pid::os, &pid::motor, &pid::bredd, &pid::avfrost,
+                            &pid::tidvatten, &pid::troghet, &pid::koppling, &pid::duell, &pid::kickstart, &pid::tryckvakt, &pid::platx, &pid::platy })
         sm[(size_t) k++].raw = apvts.getRawParameterValue (*id);
     jassert (k == NumSmoothed);
     pAccentSlag = apvts.getRawParameterValue (pid::accentslag);
     pLas  = apvts.getRawParameterValue (pid::las);
     pSeed = apvts.getRawParameterValue (pid::seed);
+    pSpola = apvts.getRawParameterValue (pid::spola); pBroms = apvts.getRawParameterValue (pid::broms);
+    pHalka = apvts.getRawParameterValue (pid::halka); pTidLangd = apvts.getRawParameterValue (pid::tidlangd);
+    pFill = apvts.getRawParameterValue (pid::fill);
 
    #if LACKAGET_TEST_UNLOCKED
     licens::upplast().store (true);   // bara testverktygen, aldrig det som säljs
@@ -66,7 +70,8 @@ bool LackagetProcessor::presetAllowed (int index)
 
 bool LackagetProcessor::demoOpen (const juce::String& id)
 {
-    return id == pid::ring (0, "slir") || id == pid::grepp || id == pid::mix || id == pid::ut || id == pid::las || id == pid::os;
+    return id == pid::ring (0, "slir") || id == pid::grepp || id == pid::mix || id == pid::ut || id == pid::las || id == pid::os
+        || id == pid::spola || id == pid::broms || id == pid::halka || id == pid::platx || id == pid::platy;
 }
 
 void LackagetProcessor::captureDemoLocks()
@@ -103,7 +108,7 @@ void LackagetProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto& s : sm) { s.v.reset (sr, 0.03); s.v.setCurrentAndTargetValue (s.raw->load()); }
     Settings st; pullSettings (st, true); machine.setSettings (st); machine.reset();
     setLatencySamples (0);
-    notesHeld = 0;
+    notesLas = notesSpola = notesBroms = notesHalka = slagNote = 0;
 }
 
 void LackagetProcessor::pullSettings (Settings& s, bool snap)
@@ -124,8 +129,16 @@ void LackagetProcessor::pullSettings (Settings& s, bool snap)
     }
     s.grepp = v (k++); s.accent = v (k++); s.stok = v (k++); s.eko = v (k++); s.mix = v (k++); s.ut = v (k++);
     s.os = v (k++); s.motor = v (k++); s.bredd = v (k++); s.avfrost = v (k++);
+    s.tidvatten = v (k++); s.troghet = v (k++); s.koppling = v (k++); s.duell = v (k++); s.kickstart = v (k++); s.tryckvakt = v (k++);
+    s.platX = v (k++); s.platY = v (k++);
     s.accentSlag = (int) pAccentSlag->load();
-    s.las = pLas->load() > 0.5f || notesHeld > 0;
+    s.las = pLas->load() > 0.5f || notesLas > 0;
+    s.spola = pSpola->load() > 0.5f || notesSpola > 0;
+    s.broms = pBroms->load() > 0.5f || notesBroms > 0;
+    s.halka = pHalka->load() > 0.5f || notesHalka > 0;
+    s.tidLangd = (int) pTidLangd->load(); s.fill = (int) pFill->load();
+    s.slagOverride = slagNote;
+    for (int r = 0; r < kNumRingar; ++r) s.ring[(size_t) r].monster = monster[(size_t) r].load();
     s.seed = (uint32_t) pSeed->load();
 }
 
@@ -161,10 +174,28 @@ void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         const int len = std::min (sub, n - p);
         for (; midiIt != midi.cend() && (*midiIt).samplePosition < p + len; ++midiIt)
         {
+            // MIDI: C#1 (37) SPOLA, D1 (38) BROMS, D#1 (39) HALKA, C3 och uppåt (60-91) = SLAG på ring A,
+            // alla andra noter = LÅS. Allt gäller medan noten hålls.
             const auto msg = (*midiIt).getMessage();
-            if (msg.isNoteOn()) ++notesHeld;
-            else if (msg.isNoteOff()) notesHeld = std::max (0, notesHeld - 1);
-            else if (msg.isAllNotesOff() || msg.isAllSoundOff()) notesHeld = 0;
+            auto counter = [this] (int note) -> int*
+            {
+                if (note == 37) return &notesSpola;
+                if (note == 38) return &notesBroms;
+                if (note == 39) return &notesHalka;
+                if (note >= 60 && note <= 91) return nullptr;
+                return &notesLas;
+            };
+            if (msg.isNoteOn())
+            {
+                if (auto* c = counter (msg.getNoteNumber())) ++*c;
+                else slagNote = msg.getNoteNumber() - 59;
+            }
+            else if (msg.isNoteOff())
+            {
+                if (auto* c = counter (msg.getNoteNumber())) *c = std::max (0, *c - 1);
+                else if (slagNote == msg.getNoteNumber() - 59) slagNote = 0;
+            }
+            else if (msg.isAllNotesOff() || msg.isAllSoundOff()) notesLas = notesSpola = notesBroms = notesHalka = slagNote = 0;
         }
         Settings st; pullSettings (st, false);
         machine.setSettings (st);
@@ -182,6 +213,8 @@ void LackagetProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         vis[(size_t) r].phi.store (v.phi); vis[(size_t) r].q.store (v.q); vis[(size_t) r].env.store (v.env); vis[(size_t) r].hits.store (v.hits);
     }
     lockNu.store (machine.lockAmount());
+    spolaNu.store (machine.spolaNu()); bromsNu.store (machine.bromsNu()); halkaNu.store (machine.halkaNu());
+    fillNu.store (machine.fillAktiv());
     ppqNu.store (ppq + n * ppqPerSample);
 }
 
@@ -211,10 +244,18 @@ void LackagetProcessor::writeSettings (const Settings& s)
     setPlain (pid::motor, s.motor); setPlain (pid::bredd, s.bredd); setPlain (pid::avfrost, s.avfrost);   // ÖS rörs inte: den är din
 }
 
+void LackagetProcessor::setMonster (int ring, uint32_t mask)
+{
+    if (ring < 0 || ring >= kNumRingar) return;
+    monster[(size_t) ring].store (mask);
+    apvts.state.setProperty ("monster" + juce::String (ring + 1), (juce::int64) mask, nullptr);
+}
+
 void LackagetProcessor::applyPreset (int index)
 {
     if (! presetAllowed (index)) return;
     demoLocked.clear();
+    for (int r = 0; r < kNumRingar; ++r) setMonster (r, 0);
     writeSettings (presets()[(size_t) index].s);   // MIX, UT och LÅS rörs inte
     currentPreset.store (index);
     captureDemoLocks();
@@ -225,6 +266,7 @@ void LackagetProcessor::randomiseAll()
     if (isDemo) return;
     // en slumpad mall med eget frö: alltid något som grooveer
     const auto& ms = mallar();
+    for (int r = 0; r < kNumRingar; ++r) setMonster (r, 0);
     writeSettings (fromMall (ms[(size_t) rnd.nextInt ((int) ms.size())], (uint32_t) rnd.nextInt (1 << 30) + 7));
     currentPreset.store (-1);
 }
@@ -235,6 +277,7 @@ void LackagetProcessor::randomiseRing (int r)
     auto f = [&] (float lo, float hi) { return lo + (hi - lo) * rnd.nextFloat(); };
     static const int stegVal[] = { 5, 7, 9, 11, 12, 13, 15, 16, 16, 16, 24, 32 };
     const int steg = stegVal[rnd.nextInt ((int) std::size (stegVal))];
+    setMonster (r, 0);
     setPlain (pid::ring (r, "steg"), (float) steg);
     setPlain (pid::ring (r, "slag"), (float) juce::jlimit (1, steg - 1, juce::roundToInt ((float) steg * f (0.2f, 0.55f))));
     static const int taktVal[] = { 0, 1, 2, 2, 2, 3, 4, 4 };
@@ -262,6 +305,17 @@ void LackagetProcessor::randomiseGlid()
     setPlain (pid::stok, rnd.nextFloat() < 0.5f ? f (0.f, 0.1f) : f (0.1f, 0.6f));
     setPlain (pid::eko, f (0.2f, 0.8f)); setPlain (pid::seed, (float) (1 + rnd.nextInt (9999)));
     setPlain (pid::motor, rnd.nextFloat() < 0.5f ? 0.f : f (0.1f, 0.6f)); setPlain (pid::bredd, f (0.f, 0.7f)); setPlain (pid::avfrost, f (0.f, 0.8f));
+    currentPreset.store (-1);
+}
+
+void LackagetProcessor::randomiseSpela()
+{
+    if (isDemo) return;
+    auto f = [&] (float lo, float hi) { return lo + (hi - lo) * rnd.nextFloat(); };
+    setPlain (pid::tidvatten, rnd.nextFloat() < 0.4f ? 0.f : f (0.2f, 0.8f)); setPlain (pid::tidlangd, (float) rnd.nextInt (kNumTidLangd));
+    setPlain (pid::troghet, f (0.f, 0.7f)); setPlain (pid::koppling, rnd.nextFloat() < 0.5f ? 0.f : f (0.1f, 0.7f));
+    setPlain (pid::duell, f (0.f, 0.7f)); setPlain (pid::kickstart, rnd.nextFloat() < 0.5f ? 0.f : f (0.2f, 0.9f));
+    setPlain (pid::tryckvakt, f (0.f, 0.6f)); setPlain (pid::fill, (float) rnd.nextInt (kNumFill));
     currentPreset.store (-1);
 }
 
@@ -304,6 +358,8 @@ void LackagetProcessor::setStateInformation (const void* data, int sizeInBytes)
         {
             auto t = juce::ValueTree::fromXml (*xml);
             currentPreset.store ((int) t.getProperty ("preset", -1));
+            for (int r = 0; r < kNumRingar; ++r)
+                monster[(size_t) r].store ((uint32_t) (juce::int64) t.getProperty ("monster" + juce::String (r + 1), 0));
             apvts.replaceState (t);
         }
 }
